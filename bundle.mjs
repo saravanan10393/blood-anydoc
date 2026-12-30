@@ -7,9 +7,9 @@ const source = read('studio.mjs')
 const samples = {}
 for (const [,path] of source.matchAll(/\['[^']+','([^']+\/[^']+)'\]/g)) {
   if (path.startsWith('tests/')) continue
-  samples[path] = base64('tests/'+path)
+  samples[path] = base64(path.startsWith('demo/') ? path : 'tests/'+path)
 }
-if (Object.keys(samples).length!==4) throw Error('Missing samples')
+if (Object.keys(samples).length!==6) throw Error('Missing samples')
 const engine = read('index.mjs').replace('export function initSync','function initSync')
 const handler = read('worker.mjs').match(/self\.onmessage =[\s\S]+/)[0]
 const worker = engine+'\nconst ready = initSync(Uint8Array.from(atob("'+base64('docs/anydoc.wasm')+'"), c => c.charCodeAt(0)))\n' +
@@ -23,6 +23,7 @@ const inline = source.replace(/const getFile =[\s\S]*?let worker,/,()=>[
   'let worker,'
 ].join('\n'))
 const html = read('index.html').replace('<script type="module" src="./studio.mjs"></script>',()=>'<script type="module">\n'+inline+'\n</script>')
+  .replace('</head>', () => '<!-- Sample font notices\n'+read('demo/FONT-NOTICES.txt').replaceAll('--','—')+'-->\n</head>')
 mkdirSync('docs',{recursive:true})
 mkdirSync("dist",{recursive:true})
 copyFileSync("docs/anydoc.wasm","dist/anydoc.wasm")

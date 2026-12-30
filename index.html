@@ -3,9 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 40'%3E%3Cpath fill='%23ff625a' d='M16 1C13 9 1 18 1 25a15 15 0 0 0 30 0C31 17 21 10 16 1Z'/%3E%3Cpath stroke='%23240706' stroke-width='3' d='M8 23h16M8 28h11'/%3E%3C/svg%3E">
+<meta property="og:title" content="Blood AnyDoc · Documents to Markdown">
+<meta property="og:description" content="Try PDF table recovery, mixed Urdu text and 14 document formats in your browser. No uploads or OCR.">
+<meta property="og:image" content="https://saravanan10393.github.io/blood-anydoc/share.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0c0c0e">
-<title>Blood AnyDoc — Local document to Markdown studio</title>
-<meta name="description" content="Convert Office documents, EPUB, PDF and more to Markdown locally with Blood and WebAssembly. Try sample files and compare timings with AnyDoc.">
+<title>Blood AnyDoc — Local document extraction with WebAssembly</title>
+<meta name="description" content="Convert Office documents, EPUB, PDF and more to Markdown locally with Blood and WebAssembly. Explore PDF tables, Urdu reading order and benchmarks on 15,032 PDFs.">
 <style>
 :root{color-scheme:dark;--red:#ff635c;--ink:#f7f5f2;--muted:#aaa9b2;--line:#313136;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
 *{box-sizing:border-box}body{margin:0;color:var(--ink);background:#0c0c0e;font:15px/1.55 system-ui,sans-serif}
@@ -54,11 +59,44 @@ footer{border-top:1px solid var(--line);padding:26px 0 45px;color:var(--muted);f
 #pdfTools:not([hidden]){display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 #layout,#rtl,#range{border:1px solid #46464f;border-radius:7px;background:#19191d;color:white;padding:10px;min-width:110px;width:150px;flex:1;font:13px var(--mono)}
 #pdfTools button{padding:9px;color:#ff9389}
+.actions,.links,.examples{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px;align-items:center}
+.actions button{display:inline-flex;align-items:center;gap:10px;font-size:14px;padding:13px 20px}
+.actions span{font:12px var(--mono);opacity:.72}.actions .btn{padding:12px 18px}
+.hero p{max-width:min(55%,510px)}#studio{scroll-margin-top:20px}
+#art{right:2%;width:41%;filter:drop-shadow(0 12px 24px #ff463714)}
+dialog{padding:0;width:min(92vw,70dvh,690px);background:#141417;border:1px solid var(--line);border-radius:16px;color:var(--ink)}
+dialog::backdrop{background:#050507dd;backdrop-filter:blur(9px)}dialog .tools{height:50px;font-size:13px}
+video{display:block;width:100%;aspect-ratio:1;background:#110f13}
+a:hover, .lower a,dialog a{color:#ff948c}.lower a:hover,dialog a:hover{text-decoration:underline}
+.compare,.details{display:grid;grid-template-columns:1fr 1fr;gap:20px}.chart{min-width:0}
+.chart .micro{display:block;margin-bottom:26px}.chart .label{font-size:16px}.chart .note{margin-bottom:0}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:8px 0;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}
+th{color:var(--muted);font-weight:500}.compare td:nth-child(2){color:#ff948c}
+.details{margin-top:36px}.details article{padding:6px 24px}.details h3{font-size:36px;letter-spacing:-1.7px;margin:4px 0}
+.details p{font-size:15px;max-width:450px}.details small{color:var(--muted);font-size:15px;letter-spacing:0}
+.details button{margin-top:16px}.details+.note{max-width:none;margin:25px 0}
+details{border-block:1px solid var(--line);padding:18px 0}summary{cursor:pointer;font-weight:600}details p{margin:16px 0;max-width:900px}
+#developers>p{max-width:810px} .examples{gap:7px}.examples .active,#pdfTools button.active{background:#351f21;border-color:#9b4645;color:#ff948c}
+.snippet{border-radius:14px;border:1px solid var(--line);background:#151518;margin:14px 0;overflow:hidden}.snippet .tools{height:52px;color:var(--muted)}
+pre.code{border:none;margin:0;padding:22px;min-height:275px;font-size:14px}.links{margin:24px 0 40px;gap:22px;font-size:14px}
+#cells{padding:18px 22px;overflow:auto;max-height:335px}#cells td,#cells th{padding:7px 10px;white-space:nowrap;font-family:var(--mono)}#cells th{color:#ff948c}
+#cells caption{font:12px var(--mono);text-align:left;margin-bottom:10px;color:var(--muted)}
+#preview:lang(ur){font:20px/2 system-ui,sans-serif}
+@media(max-width:760px){.compare,.details{grid-template-columns:1fr;gap:0}.hero p{max-width:100%}#art{opacity:.21;top:-45px;right:-3%}.details article{padding:12px 0}.actions{gap:7px}.actions button,.actions .btn{padding:11px 13px;font-size:13px}.details{margin-top:15px}pre.code{font-size:12px;padding:16px}.name{white-space:nowrap}nav{gap:12px;font-size:12px}header{gap:5px}.tools{padding:0 12px}.chart{padding:20px 15px}table{font-size:13px}#cells{padding:14px}}
+@media(max-width:405px){nav a:nth-child(2){display:none}}
+.arrow{display:inline-block;width:.6em;height:.6em;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;margin:0 1px 1px .55em;position:relative}
+.arrow:after{content:"";position:absolute;background:currentColor;transform-origin:top right;right:0;top:0;width:130%;height:1.5px;transform:rotate(-45deg)}
+#cells td:empty:after{content:'""';background:#18302a;color:#8ae3ba;border-radius:5px;padding:1px 6px;font-size:11px}
+#cells th:empty:before{content:' '}.tools .inline{flex-wrap:wrap}
+#pdfTools button{color:#d4d4dd}#pdfTools button.active{color:#ff948c}
+@media(max-width:500px){#pdfTools:not([hidden]){padding:10px;gap:6px}#pdfTools button{padding:8px 7px;font-size:12px}#layout,#rtl{flex-basis:42%}#pdfTools button[type=submit]{order:3}#range{flex-basis:55%}#art{top:-59px;width:32%;opacity:.16}}
+@media(max-width:350px){.tools .inline{gap:4px}.tools button,.tools .btn{padding:7px 5px;font-size:11px}.tools strong{font-size:12px}}
 </style></head>
 <body>
 <header>
 <a class="name" href="#top"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#ff625a" d="M16 1C13 9 1 18 1 25a15 15 0 0 0 30 0C31 17 21 10 16 1Z"/><path fill="none" stroke="#240706" stroke-width="2.6" d="M8 23h16M8 28h11"/></svg>Blood AnyDoc</a>
-<nav><a href="#bench">Benchmarks</a><a href="#developers">Developers</a><a href="https://github.com/saravanan10393/blood-anydoc">GitHub</a></nav>
+<nav><a href="#studio">Studio</a><a href="#bench">Benchmarks</a><a href="#developers">Docs</a><a href="https://github.com/saravanan10393/blood-anydoc">GitHub<i class="arrow" aria-hidden="true"></i></a></nav>
 </header>
 <main id="top">
 <div class="hero">
@@ -70,11 +108,18 @@ footer{border-top:1px solid var(--line);padding:26px 0 45px;color:var(--muted);f
 <g stroke="#ff635c" fill="#1f1117"><use href="#sheet" y="125" opacity=".25"/><use href="#sheet" y="112" opacity=".4"/><use href="#sheet" y="99" opacity=".55"/><use href="#sheet" y="86" opacity=".7"/><use href="#sheet" y="73"/><use href="#sheet" y="43" fill="#4f1e24"/><use href="#sheet" y="12" fill="url(#paper)" stroke-width="2"/></g>
 <g transform="matrix(1 .47 -1 .45 233 48)" fill="#ff8e84"><rect width="65" height="11" rx="3"/><path d="M0 28h126v5H0zm0 15h114v5H0zm0 15h95v5H0zM0 92h126v5H0zm0 15h108v5H0zm0 15h60v5H0z"/></g>
 </svg>
-<div class="micro"><span class="live"></span>Pure Blood &nbsp; / &nbsp; WebAssembly</div>
+<div class="micro"><span class="live"></span>Blood &nbsp; / &nbsp; WebAssembly</div>
 <h1>Documents to<br><em>Markdown.</em></h1>
-<p>Convert files in your browser with a zero-import Wasm engine. Your documents stay on your device.</p></div>
-<div class="studio">
-<section><div class="tools"><strong>Source document</strong><span class="micro">14 formats</span></div>
+<p>Extract text, tables and structured JSON from 14 formats. Everything runs locally in your browser.</p>
+<div class="actions"><button class="primary" id="watch"><svg width="13" height="14" viewBox="0 0 13 14" aria-hidden="true"><path fill="currentColor" d="M1 0L13 7 1 14Z"/></svg> Watch demo <span>0:27</span></button><a href="#developers" class="btn">Read the docs ↓</a></div>
+</div>
+<dialog id="film" aria-label="Blood AnyDoc demo">
+<div class="tools"><strong>Blood AnyDoc in 27 seconds</strong><button id="close" aria-label="Close video">Close ×</button></div>
+<video id="movie" controls playsinline preload="none" aria-label="Silent demo showing table recovery, Urdu text and recorded PDF timings"></video>
+<div class="tools"><a id="downloadFilm" download="Blood-AnyDoc.mp4">Download MP4 ↓</a><a href="#transcript" id="textDemo">Text version ↓</a></div>
+</dialog>
+<div class="studio" id="studio">
+<section><div class="tools"><strong>Source document</strong><span class="micro"><span class="live"></span>Local only</span></div>
 <div class="pad"><div id="drop">
 <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16 22V4m-7 7 7-7 7 7M4 20v6q0 2 2 2h20q2 0 2-2v-6"/></svg>
 <strong>Drop a document here</strong>
@@ -84,33 +129,66 @@ footer{border-top:1px solid var(--line);padding:26px 0 45px;color:var(--muted);f
 </section>
 <section class="output"><div class="tools"><strong id="format">Markdown</strong><div class="inline"><button id="copy" disabled>Copy</button><a class="btn" id="save" hidden>Download .md</a></div></div>
 <form id="pdfTools" hidden>
-<button type="button" id="mode">Page JSON</button>
+<button type="button" id="markdown">Markdown</button><button type="button" id="mode">Page JSON</button><button type="button" id="grid">Tables</button>
 <select id="rtl" aria-label="PDF source order"><option value="auto">Auto RTL</option><option value="preserve">Preserve source</option><option value="logical">Logical order</option><option value="visual-rtl">Visual · RTL base</option><option value="visual-ltr">Visual · LTR base</option></select>
 <select id="layout" aria-label="PDF layout"><option value="auto">Auto layout</option><option value="raw">Raw text</option><option value="tables">Prefer tables</option><option value="columns">Read columns</option></select>
 <input type="text" id="range" aria-label="PDF pages" placeholder="All pages or 1,3-5" maxlength="4096">
 <button type="submit">Extract</button>
 </form>
-<pre id="preview" dir="auto" style="unicode-bidi:plaintext;text-align:start" aria-label="Conversion output"></pre>
-<div id="bar" class="pair"><span id="name"></span><output id="status">Loading…</output></div>
+<div id="cells" hidden></div><pre id="preview" dir="auto" style="unicode-bidi:plaintext;text-align:start" aria-label="Conversion output"></pre>
+<div id="bar" class="pair" aria-live="polite"><span id="name"></span><output id="status">Loading…</output></div>
 </section></div>
-<p class="note">Experimental port · Check the output against your original. Complex formatting and embedded content can be lost. Use Page JSON for PDF page numbers and text. Mixed PDFs may return partial text. OCR is unavailable.</p>
-<section class="lower" id="bench"><span class="micro">01 / Benchmarks</span><h2>Compare conversion times</h2>
-<p>Median time per file in Node.js, with both engines warmed up. Only cases with identical Markdown are timed. Blood matched 13 of 54 reference documents exactly.</p>
+<p class="note">Preview build · Use a PDF with a text layer. Scans need OCR, which this engine doesn’t include. Check inferred cells and reading order before relying on them.</p>
+<section id="bench" class="lower">
+<div class="micro">01 &nbsp; / &nbsp; Recorded benchmarks</div>
+<h2>15,032 PDFs. <em>16,966 pages.</em></h2>
+<div class="compare">
+<div class="chart">
+<div class="micro">Median time per PDF</div>
+<div class="pair label">Blood AnyDoc <code>0.984 ms</code></div><div class="track"><div style="width:5.306%;background:var(--red)"></div></div>
+<div class="pair label">LiteParse 2.26.0 <code>18.545 ms</code></div><div class="track"><div style="width:100%"></div></div>
+<p class="note">LiteParse took 18.8× as long at the median across 14,754 paired, nonempty results. Both runs used warmed instances and resident bytes on a shared Linux host with Node 24. The APIs do different work.</p>
+</div>
+<div class="chart">
+<div class="micro">Text extraction · OCR off</div>
+<table><thead><tr><th>Metric</th><th>Blood</th><th>LiteParse</th></tr></thead><tbody>
+<tr><td>Token recall</td><td>97.96%</td><td>98.60%</td></tr>
+<tr><td>Token precision</td><td>96.31%</td><td>97.31%</td></tr>
+<tr><td>Parser errors</td><td>0</td><td>0</td></tr>
+<tr><td>Empty results</td><td>271</td><td>276</td></tr></tbody></table>
+<p class="note">Text scores measure token overlap with PyMuPDF. They don’t measure reading order.</p>
+</div></div>
+<div class="details">
+<article><span class="micro">PDF tables</span><h3>87.81% <small>recall</small></h3><p>Blood recovered 19,625 adjacent-cell pairs across 67 ICDAR PDFs, up from 17,890. Precision reached 96.44%. Wrapped headers and missing cells remain difficult.</p><button data-sample="0">Explore a sparse table<i class="arrow" aria-hidden="true"></i></button></article>
+<article><span class="micro">Reading order</span><h3>26 / 26 <small>passages</small></h3><p>Blood recovered every passage in the expanded RTL check. LiteParse recovered 13. On 50 separate manually transcribed Urdu passages, Blood recovered 44 in full.</p><button data-sample="1">Try mixed Urdu and Latin<i class="arrow" aria-hidden="true"></i></button></article>
+</div>
+<p class="note">The 95% table recall and 99% text targets remain open. On 26 public RTL documents, token agreement was 73.57%. Damaged Urdu mappings also affect the reference. <a href="https://github.com/saravanan10393/blood-anydoc/tree/main/evaluation/release">Read the evaluation and inspect the data<i class="arrow" aria-hidden="true"></i></a></p>
+<details><summary>Earlier comparison with AnyDoc Rust Wasm</summary><p>Median time per file in Node.js, with both engines warmed up. Only cases with identical Markdown are timed. Blood matched 13 of 54 reference documents exactly.</p>
 <div class="chart">
 <div class="pair"><span id="speed" class="speed"></span><select id="cases" aria-label="Benchmark input"></select></div>
 <div class="pair label">AnyDoc · Rust Wasm <code id="rust"></code></div><div class="track"><div id="slow"></div></div>
 <div class="pair label">Blood AnyDoc · Wasm <code id="blood"></code></div><div class="track"><div id="fast"></div></div>
 <p class="note">Recorded on AMD EPYC 7763 with Node 24.22.3. The sample above shows a separate, single conversion on this device. <a href="https://github.com/saravanan10393/blood-anydoc/blob/main/BENCHMARKS.md"><em>Method and results</em></a></p>
-</div></section>
-<section class="lower" id="developers"><span class="micro">02 / Developers</span><h2>Run it in your project</h2>
-<p>Use the prebuilt Wasm module and JavaScript adapter from the repository. All parsing and Markdown generation run in Blood.</p>
-<pre class="code">import { initSync } from './index.mjs'
-
-const res = await fetch('./docs/anydoc.wasm')
-const engine = initSync(await res.arrayBuffer())
-const bytes = new Uint8Array(await file.arrayBuffer())
-const markdown = engine.toMarkdownBytes(bytes)</pre>
-<p>Pass <code>'csv'</code> as the second argument for delimited text. <a href="https://github.com/saravanan10393/blood-anydoc/blob/main/DEVELOPERS.md"><em>Developer guide</em></a></p></section>
+</div>
+</details>
+</section>
+<section class="lower" id="developers">
+<span class="micro">02 &nbsp; / &nbsp; Developer docs</span>
+<h2>Run Blood AnyDoc locally</h2>
+<p>For Node.js, save the <a href="index.mjs" download>JavaScript adapter</a> and <a href="anydoc.wasm" download>Wasm binary</a> in one folder. Put the example in <code>read.mjs</code>, then run <code>node read.mjs report.pdf</code> with Node 20 or later. The Browser and Python examples include separate setup instructions.</p>
+<div class="examples" id="examples"><button class="active" aria-pressed="true">PDF tables</button><button>RTL text</button><button>Markdown</button><button>Chunks</button><button>Browser</button><button>Python</button></div>
+<div class="snippet"><div class="tools"><code id="filename">read.mjs</code><button id="copyCode">Copy code</button></div><pre class="code" id="code"></pre></div>
+<p id="hint"></p>
+<div class="links"><a href="https://github.com/saravanan10393/blood-anydoc/blob/main/DEVELOPERS.md">API guide<i class="arrow" aria-hidden="true"></i></a><a href="https://github.com/saravanan10393/blood-anydoc/blob/main/DEVELOPERS.md#structured-documents">Structured output<i class="arrow" aria-hidden="true"></i></a><a href="https://github.com/saravanan10393/blood-anydoc/tree/main/bindings">Python SDK<i class="arrow" aria-hidden="true"></i></a><a href="index.html" download="blood-anydoc.html">Offline studio ↓</a></div>
+<details><summary>Office files, large PDFs and safety limits</summary>
+<p>Pass <code>{includeNotes: true}</code> to <code>toMarkdownBytes</code> for PowerPoint speaker notes or <code>{includeWordExtras: true}</code> for Word extras. Use each option with its matching format.</p>
+<p>For large PDFs, <code>engine.pages(bytes, {batchSize: 8})</code> yields pages in batches. It reads the full input again for each batch. The studio limits files to 32 MiB and terminates the worker after 30 seconds. Encrypted PDFs are unsupported.</p>
+<p>For server-side isolation, deadlines and cancellation, see the <a href="https://github.com/saravanan10393/blood-anydoc/blob/main/isolated.mjs">Node worker adapter</a>.</p></details>
+<details id="transcript"><summary>Demo video transcript</summary>
+<p>The zero-import Blood Wasm module converts 14 document formats locally. In the inventory PDF, West has a 2025 value of 140. Both earlier years remain empty. On ICDAR, table recall is 87.81% and precision is 96.44%.</p>
+<p>The Urdu example preserves <bdi dir="rtl" lang="ur">بل (ABC-123) 2026</bdi> and the date 2026/04/18. Blood recovered 26 of 26 reading-order excerpts and 44 of 50 complete Urdu passages in a separate manual check.</p>
+<p>The PDF benchmark measured medians of 0.984 ms for Blood and 18.545 ms for LiteParse. Token recall was 97.96% and 98.60%, respectively. The engines do different work. Both ran without OCR. Try the samples above and review your own results.</p></details>
+</section>
 </main>
 <footer><span>Blood AnyDoc · MIT</span><a href="https://github.com/firecrawl/anydoc">Based on Firecrawl AnyDoc</a></footer>
 <script type="module" src="./studio.mjs"></script>

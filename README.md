@@ -1,6 +1,6 @@
 # Blood AnyDoc
 
-[Live demo](https://saravanan10393.github.io/blood-anydoc/) · [Offline studio](docs/index.html) · [Developer guide](DEVELOPERS.md) · [Benchmarks](BENCHMARKS.md) · [Wasm binary](docs/anydoc.wasm)
+[Live studio](https://saravanan10393.github.io/blood-anydoc/) · [27-second video](https://saravanan10393.github.io/blood-anydoc/demo.mp4) · [Quickstart](https://saravanan10393.github.io/blood-anydoc/#developers) · [Offline studio](docs/index.html) · [Developer guide](DEVELOPERS.md) · [Benchmarks](BENCHMARKS.md) · [Wasm binary](docs/anydoc.wasm)
 
 Release candidate for a document-to-Markdown port of [Firecrawl AnyDoc](https://github.com/firecrawl/anydoc), following [BloodPDF](https://github.com/ilyasakin/bloodpdf)'s zero-import Wasm approach. The entire conversion engine and its ZIP, XML, CSV, and PDF dependencies are Blood. There is no Rust fallback. JavaScript handles file access, the Wasm ABI, UI and measurement. The Rust Wasm package is used only by tests and benchmarks.
 
