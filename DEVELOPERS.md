@@ -105,6 +105,6 @@ npm run compare
 npm run bench
 ```
 
-Rebuild the Pages files after editing studio sources or updating benchmark.txt with `npm run site`. The build script runs this automatically after compilation. Serve the static preview with `python3 -m http.server 8080 --directory docs --bind 127.0.0.1`. In GitHub Settings → Pages select Deploy from a branch, main, /docs. Commit the generated docs files along with source changes. The page runs without external scripts, web fonts, telemetry, or file uploads.
+Rebuild the Pages files after editing studio sources or updating benchmark.txt with `npm run site`. The build script runs this automatically after compilation. Serve the static preview with `python3 -m http.server 8080 --directory docs --bind 127.0.0.1`. The [live demo](https://saravanan10393.github.io/blood-anydoc/) deploys from the root of the gh-pages branch. Commit the generated docs files along with source changes. The page runs without external scripts, web fonts, telemetry, or file uploads.
 
-For the maintainer of saravanan10393/blood-anydoc, `./publish.sh` creates the public repository if absent, pushes local main without force, and enables branch-based Pages on /docs if Pages is disabled. It requires a Git checkout and an authenticated GitHub CLI with repository creation and Pages administration rights. Existing Pages settings are left unchanged.
+For the maintainer of saravanan10393/blood-anydoc, run `./publish.sh` from a checkout with GitHub CLI push access after committing changes on main. It pushes main, then publishes the committed docs tree to gh-pages if it changed. Both pushes are fast-forward only. A regular push to main alone will not update the live demo.

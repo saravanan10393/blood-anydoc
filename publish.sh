@@ -1,16 +1,18 @@
 #!/bin/sh
-# Run from the local Git repository using a GitHub CLI account with repository
-# creation, push and Pages administration permissions. Never force push.
+# Publish the committed project and its static demo without force pushing.
 set -eu
 repo=saravanan10393/blood-anydoc
-test "$(gh api user --jq .login)" = saravanan10393 || { echo 'Expected the saravanan10393 account.' >&2; exit 1; }
-git rev-parse --verify main >/dev/null
-if ! gh api "repos/$repo" --silent; then
-    gh repo create "$repo" --public --description 'Local document-to-Markdown conversion in Blood and zero-import WebAssembly. Experimental AnyDoc port.'
+url="https://github.com/$repo.git"
+github_git() {
+    git -c credential.https://github.com.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' "$@"
+}
+test "$(gh api "repos/$repo" --jq .visibility)" = public
+tree=$(git rev-parse --verify main:docs)
+git cat-file -e main:docs/index.html
+github_git fetch "$url" refs/heads/gh-pages
+parent=$(git rev-parse FETCH_HEAD)
+github_git push "$url" main:refs/heads/main
+if [ "$tree" != "$(git rev-parse "$parent^{tree}")" ]; then
+    commit=$(git commit-tree "$tree" -p "$parent" -m "Publish studio from $(git rev-parse --short main)")
+    github_git push "$url" "$commit:refs/heads/gh-pages"
 fi
-test "$(gh api "repos/$repo" --jq .visibility)" = public || { echo 'Expected a public repository.' >&2; exit 1; }
-git -c credential.https://github.com.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' push "https://github.com/$repo.git" main:main
-if ! gh api "repos/$repo/pages" --silent; then
-    gh api -X POST "repos/$repo/pages" -f 'source[branch]=main' -f 'source[path]=/docs'
-fi
-gh api "repos/$repo/pages" --jq '{url:.html_url,source:.source,status:.status}'
