@@ -60,7 +60,7 @@
     "page": 5,
     "phrase": "اگر ICE میرے گھر کے اندر آ جائے تو میں کیا کر سکتا/ سکتی ہوں؟",
     "baseline": false,
-    "blood": false,
+    "blood": true,
     "lite": false
   },
   {

@@ -69,7 +69,9 @@ priv fn quality(d: [u8], mut out: std.bytes.Bytes) {
 priv fn render_page(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
     if mode != 2 && (std.bytes.find_byte(d,0,d.len(),10) < d.len() || std.bytes.find_byte(d,0,d.len(),9) < d.len() || std.bytes.find(d,0,d.len(),"....") < d.len()) {
         let joined = table_bands(d)
-        render_bands(joined,mode,json,mut chunks,mut out)?
+        let aligned = std.bytes.Bytes.new()
+        aligned_rows(joined,mut aligned)
+        render_bands(aligned,mode,json,mut chunks,mut out)?
     } else { render_bands(d,mode,json,mut chunks,mut out)? }
 }
 
@@ -100,7 +102,7 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
             }
         }
         let column = rows >= 2 && width <= 4 && (mode == 2 || (mode == 1 && rows >= 3 && prose*2 > rows))
-        let tabular = (rows >= 3 && numeric*2 >= rows) || (rows >= 2 && width >= 3 && numeric > 0 && prose == 0)
+        let tabular = (rows >= 3 && width >= 5 && prose == 0 && std.bytes.find(d,p,line.b,"\tYes\t") < line.b) || (rows >= 3 && numeric*2 >= rows) || (rows >= 2 && width >= 3 && numeric > 0 && prose == 0)
         let table = !column && rows >= 2 && (mode == 3 || (mode == 1 && tabular))
         if column {
             columns += 1

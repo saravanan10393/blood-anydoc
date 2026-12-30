@@ -1,6 +1,7 @@
-data 67 errors 0 scorable 67 with text 67 tables in 56
-{'review': 0, 'tables': 229, 'columnBlocks': 6, 'pairs': 17890, 'predicted': 18653, 'expected': 22349, 'tokens': 96826, 'matched': 94501, 'nonempty': 67}
-holdout 47 errors 2 scorable 44 with text 43 tables in 28
-{'review': 3, 'tables': 93, 'columnBlocks': 0, 'pairs': 0, 'predicted': 7912, 'expected': 0, 'tokens': 36349, 'matched': 33935, 'nonempty': 43}
-validation 27 errors 0 scorable 27 with text 27 tables in 12
-{'review': 0, 'tables': 64, 'columnBlocks': 1, 'pairs': 0, 'predicted': 1726, 'expected': 0, 'tokens': 19068, 'matched': 18613, 'nonempty': 27}
+data 67 errors 0 scorable 67 with text 67 tables in 58
+{'review': 0, 'tables': 226, 'columnBlocks': 6, 'pairs': 19625, 'predicted': 20349, 'expected': 22349, 'tokens': 96826, 'matched': 94646, 'nonempty': 67}
+holdout 47 errors 2 scorable 44 with text 43 tables in 31
+{'review': 3, 'tables': 109, 'columnBlocks': 0, 'pairs': 0, 'predicted': 8144, 'expected': 0, 'tokens': 36349, 'matched': 34100, 'nonempty': 43}
+validation 27 errors 0 scorable 27 with text 27 tables in 13
+{'review': 0, 'tables': 64, 'columnBlocks': 0, 'pairs': 0, 'predicted': 1949, 'expected': 0, 'tokens': 19068, 'matched': 18630, 'nonempty': 27}
+Unmatched adjacency diagnostics {'both sequences in text only': 1948, 'both cells found': 326, 'missing sequence in text': 450}

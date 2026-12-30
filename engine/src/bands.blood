@@ -142,6 +142,25 @@ priv fn packed_fields(d: [u8], a: u64) -> (u64,u64,u64) {
         if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { named = true }
     }
     if !named && !(year && tab == space) { return (b,b,0) }
+    // A three-digit group following a short integer in a tabbed
+    // cell is often a thousands group. Preserve that cell boundary.
+    let stop = std.bytes.find_byte(d,tab+1,b,9)
+    if stop < b && d[tab] == 9 && std.bytes.find_byte(d,stop+1,b,9) == b {
+        let p = tab+1
+        while p < stop && d[p] == 32 { p += 1 }
+        let q = std.bytes.find_byte(d,p,stop,32)
+        let last = stop
+        while last > q && d[last-1] == 32 { last -= 1 }
+        if q > p && q-p <= 3 && last > q && (last-q)%4 == 0 {
+            let grouped = true
+            for k in p..last {
+                if k >= q && (k-q)%4 == 0 {
+                    if d[k] != 32 { grouped = false }
+                } else if d[k] < 48 || d[k] > 57 { grouped = false }
+            }
+            if grouped { return (b,b,0) }
+        }
+    }
     let fields = 0u64
     let inside = false
     let split = d[tab] == 32
@@ -189,7 +208,7 @@ priv fn stacked_row(d: [u8], a: u64, emit: bool, mut out: std.bytes.Bytes) -> (u
             let numeric = true
             for c in d[x..y] {
                 if c >= 48 && c <= 57 { digit = true }
-                else if c != 46 && c != 44 && c != 45 && c != 37 { numeric = false }
+                else if c != 46 && c != 44 && c != 45 && c != 37 && c != 40 && c != 41 && c != 32 { numeric = false }
             }
             if !(numeric && digit) && !std.bytes.eq(d[x..y],"NA") { break }
             if emit { out.push_byte(9); out.push_bytes(d[x..y]) }

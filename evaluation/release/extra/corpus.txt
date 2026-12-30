@@ -1,9 +1,9 @@
-{'baseline': 'e04b2fc552b48af9f2a9398771241d45729612dc28721fda6c46a1048e8e4234', 'blood': 'a9b613e2b174b802bc597f3d04718ebe83a33e973d2a4796a83530b3c682b5fd', 'lite': 'lite-2.26.0'}
+{'baseline': 'e04b2fc552b48af9f2a9398771241d45729612dc28721fda6c46a1048e8e4234', 'blood': 'aa6b1a682d1d5e8a91d258fe269137f9bf21e16785368166142e6da9b77a7ab2', 'lite': 'lite-2.26.0'}
 All 5000 5000 4912
 baseline 97.194 95.49 0.818 {'ok': 4915, 'empty': 85}
-blood 97.224 95.539 1.426 {'ok': 4915, 'empty': 85}
-lite 98.556 97.212 23.215 {'ok': 4912, 'empty': 88}
+blood 97.816 96.003 0.952 {'ok': 4915, 'empty': 85}
+lite 98.556 97.212 18.249 {'ok': 4912, 'empty': 88}
 DocLayNet 5000 5000 4912
 baseline 97.194 95.49 0.818 {'ok': 4915, 'empty': 85}
-blood 97.224 95.539 1.426 {'ok': 4915, 'empty': 85}
-lite 98.556 97.212 23.215 {'ok': 4912, 'empty': 88}
+blood 97.816 96.003 0.952 {'ok': 4915, 'empty': 85}
+lite 98.556 97.212 18.249 {'ok': 4912, 'empty': 88}

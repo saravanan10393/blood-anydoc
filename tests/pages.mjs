@@ -380,3 +380,30 @@ console.log('Staggered grid rows, empty cells, compact columns and measured glyp
 // a small negative adjustment cannot establish a column boundary.
 const noMetrics=sample('BT /F1 1 Tf 9 0 0 9 50 700 Tm [(ABCDEFG) -5] TJ 3.4 0 Td (H) Tj ET')
 assert.equal(pdfPages(noMetrics).pages[0].text,'ABCDEFGH')
+
+const readTables = text => pdfPages(unicodePage(text),{layout:'auto'}).pages[0].tables
+const ragged = readTables('2024\t2023\t2022\nNorth\t32\t27\t26\nEast\t14\nWest\t19\t17\nSouth\t43\t44\t45\nCentral\t10\t8\nIslands\t4\t5')
+assert.deepEqual(ragged[0][0],['','2024','2023','2022'])
+assert.deepEqual(ragged[0][2],['East','14','',''])
+const transposed = readTables('Totals\tFY 2021\tFY 2022\tFY 2023\nRent\nStaff\nTravel\nFood\n11\n12\n13\n14\n21\n22\n23\n24\n31\n32\n33\n34')
+assert.deepEqual(transposed[0][2],['Staff','12','22','32'])
+const denseRows = readTables('East\t3\t4\t5\t6\nWest\t7\t8 9\t10\nSouth\t5\t6\t7\t8')
+assert.deepEqual(denseRows[0][1],['West','7','8','9','10'])
+const formRows = readTables('AR Yes\tNo\tYes\tNo na\nOR Yes\tYes\tYes\tYes 19\nTX Yes\tNo\tYes\tNo na')
+assert.deepEqual(formRows[0][1],['OR','Yes','Yes','Yes','Yes','19'])
+const grouped = readTables('Books\t14 259\t51\nPens\t1 873\t22\nPaper\t487 201\t29')
+assert.deepEqual(grouped[0][1],['Pens','1 873','22'])
+const standardHeader='/Encoding StandardEncoding def\neexec'
+const standard = sample('BT /F1 12 Tf (ABC) Tj <AEAF> Tj ET',
+  '<< /Type /Font /Subtype /Type1 /FontDescriptor 6 0 R >>',
+  ['<< /Type /FontDescriptor /FontFile 7 0 R >>',
+   '<< /Length '+standardHeader.length+' >>\nstream\n'+standardHeader+'\nendstream'])
+assert.equal(pdfPages(standard).pages[0].text,'ABCfifl')
+assert.equal(pdfPages(sample('BT /F1 12 Tf (ABC) Tj ET',
+  '<< /Type /Font /Subtype /Type3 /Encoding << /Differences [65 /s65 /s66 /s65] >> >>')).pages[0].text,'AB�')
+console.log('Sparse years, column-major tables, survey grids, grouped numbers and simple fonts passed.')
+const repeatedHeader = readTables('N.Rate\tCI\tN.\tRate\tCI\nEast\t1\t2\t3\t4\t5\t6\nWest\t2\t3\t4\t5\t6\t7')
+assert.deepEqual(repeatedHeader[0][0],['','N.','Rate','CI','N.','Rate','CI'])
+const tracked=sample('BT /F1 10 Tf 10 700 Td (W) Tj 9.45 0 Td (e) Tj 8 0 Td (e) Tj ET',
+  '<< /Type /Font /Subtype /TrueType /Encoding /WinAnsiEncoding /FirstChar 87 /Widths [944 0 0 0 0 0 0 0 0 0 0 0 0 0 444] >>')
+assert.equal(pdfPages(tracked).pages[0].text,'We e')

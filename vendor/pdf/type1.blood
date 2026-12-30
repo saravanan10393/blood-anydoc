@@ -20,6 +20,20 @@ priv fn glyph_value(name: str) -> str {
         return std.text.from_utf8_lossy(out)
     }
     match name {
+        "alpha" => "α", "beta" => "β", "gamma" => "γ", "delta" => "δ",
+        "epsilon" => "ε", "zeta" => "ζ", "eta" => "η", "theta" => "θ",
+        "iota" => "ι", "kappa" => "κ", "lambda" => "λ", "mu" => "μ",
+        "nu" => "ν", "xi" => "ξ", "omicron" => "ο", "pi" => "π",
+        "rho" => "ρ", "sigma" => "σ", "tau" => "τ", "upsilon" => "υ",
+        "phi" => "φ", "chi" => "χ", "psi" => "ψ", "omega" => "ω",
+        "Gamma" => "Γ", "Delta" => "Δ", "Theta" => "Θ", "Lambda" => "Λ",
+        "Xi" => "Ξ", "Pi" => "Π", "Sigma" => "Σ", "Upsilon" => "Υ",
+        "Phi" => "Φ", "Psi" => "Ψ", "Omega" => "Ω", "multiply" => "×",
+        "summation" => "∑", "integral" => "∫", "infinity" => "∞",
+        "partialdiff" => "∂", "radical" => "√", "approxequal" => "≈",
+        "braceright" => "}", "braceleft" => "{", "bar" => "|", "backslash" => "\\",
+        "quotedbl" => "\"", "dagger" => "†", "daggerdbl" => "‡", "periodcentered" => "·",
+        "arrowright" => "→", "arrowleft" => "←", "notequal" => "≠",
         "T_h" => "Th", "eacute" => "é", "Eacute" => "É", "egrave" => "è",
         "agrave" => "à", "aacute" => "á", "iacute" => "í", "oacute" => "ó",
         "uacute" => "ú", "udieresis" => "ü", "adieresis" => "ä", "odieresis" => "ö",
@@ -51,6 +65,20 @@ priv fn type1_map(d: [u8], offset: u64) -> FontMap {
     let chars = Map.new<u32,str>()
     let end = std.bytes.find(d,0,d.len(),"eexec")
     let p = std.bytes.find(d,0,end,"/Encoding")
+    if p < end {
+        let q = p+9
+        if std.bytes.eq(font_word(d,mut q,end),"StandardEncoding") &&
+           std.bytes.eq(font_word(d,mut q,end),"def") {
+            for code in 32u32..127u32 {
+                let buf = std.bytes.Bytes.new()
+                scalar(mut buf,if code == 39 { 8217u32 } else if code == 96 { 8216u32 } else { code })
+                chars.insert(code,std.text.from_utf8_lossy(buf))
+            }
+            let extended = [161u32,162,163,165,167,169,170,171,174,175,177,178,179,180,182,183,186,187,188,189,191,208,225,232,233,234,241,245,248,249,250,251]
+            let glyphs = ["¡","¢","£","¥","§","'","“","«","fi","fl","–","†","‡","·","¶","•","”","»","…","‰","¿","—","Æ","Ł","Ø","Œ","æ","ı","ł","ø","œ","ß"]
+            for i in 0..extended.len() { chars.insert(extended[i],glyphs[i].clone()) }
+        }
+    }
     while p < end {
         let line = p
         while p < end && d[p] != 10 && d[p] != 13 { p += 1 }

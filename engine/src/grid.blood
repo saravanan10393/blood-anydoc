@@ -37,6 +37,19 @@ priv fn grid_group(runs: [pdf.Run], rows: [GridRow], mut result: std.bytes.Bytes
     let reversed_labels = 0u64
     let total = 0u64
     let first = 1000000.0
+    // Right-aligned percentages start further left than the integer
+    // counts above them. Increase tolerance only in widely spaced grids.
+    let gap = 1000000.0
+    for row in rows {
+        let x = -1000000.0
+        for i in row.begin..row.end {
+            if !grid_value(runs[i].text) { continue }
+            if runs[i].x-x < gap { gap = runs[i].x-x }
+            x = runs[i].x
+        }
+    }
+    let radius = if gap >= 4.0*size { 2.1*size }
+        else if gap < 0.75*size { 1.65*size } else { 1.45*size }
     for row in rows {
         let label_x = -1000000.0
         for i in row.begin..row.end {
@@ -51,8 +64,8 @@ priv fn grid_group(runs: [pdf.Run], rows: [GridRow], mut result: std.bytes.Bytes
             }
             if r.x < first { first = r.x }
             let j = 0u64
-            while j < n && anchors[j]+1.45*size < r.x { j += 1 }
-            if j == n || distance(anchors[j],r.x) > 1.45*size {
+            while j < n && anchors[j]+radius < r.x { j += 1 }
+            if j == n || distance(anchors[j],r.x) > radius {
                 if n == 40 { return false }
                 let k = n
                 while k > j {

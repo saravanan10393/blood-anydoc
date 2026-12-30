@@ -30,6 +30,9 @@ def reference(path):
         pairs.update(links(int(region.get('page')),grid))
     return pairs
 
+# Partition the unchanged scorer's misses. This diagnostic does not
+# grant credit for seeing two cells separately or elsewhere on a page.
+misses=Counter()
 rows=[]
 for subset in ['data','holdout','validation']:
     for f in sorted(Path(subset).glob('*.pdf')):
@@ -41,6 +44,18 @@ for subset in ['data','holdout','validation']:
                 grid={(i,j):tuple(tokens(x)) for i,row in enumerate(table) for j,x in enumerate(row)}
                 pred.update(links(p['pageNum'],grid))
         gold=reference(f.with_name(f.stem+'-str.xml')) if subset=='data' else Counter()
+        if gold:
+            cells={p['pageNum']:{tuple(tokens(cell)) for table in p['tables']
+                                  for row in table for cell in row} for p in pages}
+            text={p['pageNum']:' '+' '.join(tokens(p['text']))+' ' for p in pages}
+            for (page,direction,a,b),count in (gold-pred).items():
+                if all(c in cells.get(page,()) for c in (a,b)):
+                    reason='both cells found'
+                elif all(' '+' '.join(c)+' ' in text.get(page,'') for c in (a,b)):
+                    reason='both sequences in text only'
+                else:
+                    reason='missing sequence in text'
+                misses[reason]+=count
         ref=Counter()
         try:
             with fitz.open(f) as doc:
@@ -62,3 +77,6 @@ with open('structure.csv','w') as fp:
     w=csv.DictWriter(fp,fieldnames=rows[0],lineterminator='\n')
     w.writeheader()
     w.writerows(rows)
+
+assert sum(misses.values()) == sum(r['expected']-r['pairs'] for r in rows)
+print('Unmatched adjacency diagnostics',dict(misses))

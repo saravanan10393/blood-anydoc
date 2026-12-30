@@ -1,0 +1,384 @@
+namespace anydoc
+
+// Preserve whitespace inside the first label and inside grouped thousands.
+// Only split a joined field when both pieces look numeric and the resulting
+// column count is independently supported by nearby rows.
+priv fn amount(d: [u8]) -> bool {
+    if d.len() == 0 || d.len() > 384 { return false }
+    let digit = false
+    for c in d {
+        if c >= 48 && c <= 57 { digit = true }
+        else if c > 32 && c != 194 && c != 160 && c != 36 && c != 37 && c != 44 && c != 45 && c != 46 &&
+                c != 40 && c != 41 && c != 43 && c != 226 && c != 128 && c != 147 && c != 148 { return false }
+    }
+    digit || std.bytes.eq(d,"-") || std.bytes.eq(d,"—")
+}
+
+priv fn repair_fields(d: [u8], width: u64, expected: u64, mut result: std.bytes.Bytes) -> bool {
+    if width >= expected || width < 2 || d.len() > 2048 { return false }
+    let tmp = std.bytes.Bytes.new()
+    let begin = 0u64
+    let n = width
+    while begin < d.len() {
+        let end = std.bytes.find_byte(d,begin,d.len(),9)
+        let a = begin
+        let b = end
+        while b > a && d[b-1] == 32 { b -= 1 }
+        while a < b && d[a] == 32 { a += 1 }
+        let split = b
+        if begin == 0 {
+            while split > a && d[split-1] != 32 { split -= 1 }
+            // A flush decimal can begin immediately after the final
+            // letter. Keep years and identifiers intact.
+            let suffix = b
+            let dot = false
+            while suffix > a {
+                let c = d[suffix-1]
+                if c == 46 && !dot { dot = true }
+                else if c < 48 || c > 57 { break }
+                suffix -= 1
+            }
+            if dot && suffix > a && d[suffix-1] >= 65 && d[suffix-1] <= 122 &&
+               d[suffix] != 46 && d[b-1] != 46 && width+1 == expected {
+                tmp.push_bytes(d[a..suffix])
+                tmp.push_byte(9)
+                n += 1
+                a = suffix
+            } else if split > a && amount(d[split..b]) && !amount(d[a..split-1]) {
+                tmp.push_bytes(d[a..split-1])
+                tmp.push_byte(9)
+                n += 1
+                a = split
+            }
+        } else if amount(d[a..b]) {
+            for i in a..b {
+                if d[i] == 32 && i > a && d[i-1] != 32 {
+                    tmp.push_bytes(d[a..i])
+                    tmp.push_byte(9)
+                    a = i+1
+                    n += 1
+                }
+            }
+        }
+        tmp.push_bytes(d[a..b])
+        if end < d.len() { tmp.push_byte(9) }
+        begin = end+1
+    }
+    if n != expected { return false }
+    result.push_bytes(tmp.view_of())
+    true
+}
+
+priv fn short_answer(d: [u8]) -> bool {
+    std.bytes.eq(d,"Yes") || std.bytes.eq(d,"No") || std.bytes.eq(d,"na") ||
+    std.bytes.eq(d,"YES") || std.bytes.eq(d,"NO") || std.bytes.eq(d,"NA")
+}
+
+// Survey grids may paint the first and last answer flush with adjacent
+// fields. Recognize repeated short categorical answers and wrapped values.
+priv fn survey(d: [u8], lines: [Line], i: u64, mut result: std.bytes.Bytes) -> u64 {
+    let line = lines[i]
+    if line.width < 3 || line.width > 12 || line.b-line.a > 160 { return i }
+    let a = line.a
+    let space = std.bytes.find_byte(d,a,line.b,32)
+    if space <= a || space-a > 6 { return i }
+    let row = std.bytes.Bytes.new()
+    row.push_bytes(d[a..space])
+    a = space+1
+    let n = 0u64
+    while a < line.b {
+        while a < line.b && d[a] <= 32 { a += 1 }
+        if a == line.b { break }
+        let b = a
+        while b < line.b && d[b] > 32 { b += 1 }
+        if !short_answer(d[a..b]) && (n < 4 || (d[a] != 126 && !amount(d[a..b]))) { return i }
+        row.push_byte(9)
+        row.push_bytes(d[a..b])
+        n += 1
+        a = b
+    }
+    let j = i+1
+    if n < 3 { return i }
+    if n < 5 && j+1 < lines.len() && lines[j].width == 1 && lines[j+1].width == 1 &&
+       lines[j+1].b-lines[j].a < 48 && !lines[j].digits && !lines[j+1].digits {
+        row.push_byte(9)
+        row.push_str(std.text.from_utf8_lossy(d[lines[j].a..lines[j].b]).trim())
+        row.push_byte(32)
+        row.push_str(std.text.from_utf8_lossy(d[lines[j+1].a..lines[j+1].b]).trim())
+        j += 2
+        if j < lines.len() && lines[j].width == 1 && short_answer(std.bytes.of_str(std.text.from_utf8_lossy(d[lines[j].a..lines[j].b]).trim())) {
+            row.push_byte(9)
+            row.push_bytes(d[lines[j].a..lines[j].b])
+            j += 1
+        }
+    }
+    result.push_bytes(row.view_of())
+    j
+}
+
+priv fn aligned_rows(d: [u8], mut out: std.bytes.Bytes) {
+    let lines = Vec.new<Line>()
+    let a = 0u64
+    while a < d.len() {
+        if lines.len() >= 4096 { out.push_bytes(d); return }
+        let line = measure_line(d,a)
+        lines.push(line)
+        a = line.b+1
+    }
+    let i = 0u64
+    while i < lines.len() {
+        let line = lines[i]
+        let j = i+1
+        let q = group_header(d,lines,i,mut out)
+        if q == i { q = transpose_block(d,lines,i,mut out) }
+        if q == i { q = sparse_series(d,lines,i,mut out) }
+        if q == i { q = wrapped_series(d,lines,i,mut out) }
+        if q == i { q = survey(d,lines,i,mut out) }
+        if q > i { j = q }
+        else {
+            let votes = [0u64;33]
+            let target = 0u64
+            let start = if i > 4 { i-4 } else { 0u64 }
+            for k in start..std.num.min(i+5,lines.len()) {
+                let w = lines[k].width
+                if w >= 3 && w <= 32 && lines[k].digits && !lines[k].prose {
+                    votes[w] += 1
+                    if votes[w] > votes[target] { target = w }
+                }
+            }
+            let row = d[line.a..line.b]
+            let fixed = false
+            if target >= 3 && target < 32 && votes[target+1] > 0 && votes[target] >= 2 &&
+               target == line.width && i+1 < lines.len() && lines[i+1].digits {
+                let t = std.bytes.find_byte(row,0,row.len(),9)
+                let label_end = t
+                while label_end > 0 && row[label_end-1] == 32 { label_end -= 1 }
+                let left = label_end
+                while left > 0 && row[left-1] != 32 { left -= 1 }
+                if left > 0 && amount(row[left..label_end]) && std.bytes.find_byte(row,left,label_end,46) < label_end {
+                    fixed = repair_fields(row,line.width,target+1,mut out)
+                }
+            }
+            if votes[target] >= 2 && line.digits && line.width >= 2 && line.width < target {
+                fixed = repair_fields(row,line.width,target,mut out)
+                if !fixed && line.width+1 == target && line.b-line.a < 512 {
+                    let first = std.bytes.find_byte(row,0,row.len(),9)
+                    if !amount(row[..first]) && target >= 6 && i+1 < lines.len() && lines[i+1].width == target &&
+                       std.bytes.find(row,0,row.len(),"(") < row.len() {
+                        out.push_bytes(row)
+                        out.push_byte(9)
+                        fixed = true
+                    } else if amount(row[..first]) && i+1 < lines.len() && (lines[i+1].width == target || (target >= 6 && votes[target] >= 3)) && (i == 0 || lines[i-1].width < target) {
+                        out.push_byte(9)
+                        out.push_bytes(row)
+                        fixed = true
+                    }
+                }
+            }
+            if !fixed && line.width >= 6 && line.digits {
+                let t = std.bytes.find_byte(row,0,row.len(),9)
+                let u = std.bytes.find_byte(row,t+1,row.len(),9)
+                if u > t+4 && std.bytes.find(row,t,u,"...") < u {
+                    out.push_bytes(row[..t])
+                    out.push_byte(32)
+                    out.push_bytes(row[t+1..])
+                    fixed = true
+                }
+            }
+            if !fixed { out.push_bytes(row) }
+        }
+        if lines[j-1].b < d.len() { out.push_byte(10) }
+        i = j
+    }
+}
+
+// A row-major header can be followed by a complete column-major block.
+// Accept only a rectangular run with an exact label/value count, allowing
+// a wrapped label when its first line ends in a continuation space.
+priv fn transpose_block(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let h = lines[i]
+    if !h.digits || h.width < 4 || h.width > 24 || h.b-h.a > 400 ||
+       i+10 >= lines.len() || lines[i+1].width != 1 { return i }
+    let p = i+1
+    while p < lines.len() && p-i <= 64 && lines[p].width == 1 && lines[p].b-lines[p].a < 100 {
+        let s = std.text.from_utf8_lossy(d[lines[p].a..lines[p].b]).trim()
+        if s.is_empty() || amount(std.bytes.of_str(s)) { break }
+        p += 1
+    }
+    if p-i < 4 { return i }
+    let q = p
+    while q < lines.len() && q-p < 1024 && lines[q].width == 1 && lines[q].b-lines[q].a <= 32 {
+        let s = std.text.from_utf8_lossy(d[lines[q].a..lines[q].b]).trim()
+        if !amount(std.bytes.of_str(s)) { break }
+        q += 1
+    }
+    let cols = h.width-1
+    let n = (q-p)/cols
+    if n < 4 || n > p-i-1 || n*cols != q-p { return i }
+    let merged = p-i-1-n
+    let k = i+1
+    let tmp = std.bytes.Bytes.new()
+    tmp.push_bytes(d[h.a..h.b])
+    for r in 0..n {
+        if k >= p { return i }
+        tmp.push_byte(10)
+        tmp.push_bytes(d[lines[k].a..lines[k].b])
+        k += 1
+        if merged > 0 && k < p && lines[k].b-lines[k].a < 40 {
+            let label = d[lines[k-1].a..lines[k-1].b]
+            let last = label.len()
+            while last > 0 && label[last-1] == 32 { last -= 1 }
+            let next = d[lines[k].a..lines[k].b]
+            let words = 0u64
+            for c in next { if c == 32 { words += 1 } }
+            if (words >= 3 && std.bytes.find_byte(label,0,last,32) < last) ||
+               (std.bytes.find_byte(next,0,next.len(),32) >= next.len()-1 && last > 0 &&
+                std.bytes.find_byte(label,0,last,32) == last) {
+                tmp.push_byte(32)
+                tmp.push_bytes(next)
+                k += 1
+                merged -= 1
+            }
+        }
+        for c in 0..cols {
+            let l = lines[p+c*n+r]
+            tmp.push_byte(9)
+            tmp.push_bytes(d[l.a..l.b])
+        }
+    }
+    if k != p { return i }
+    out.push_bytes(tmp.view_of())
+    q
+}
+
+// A dense numeric series may be preceded by one or two lines of stub
+// text, or by an isolated first number. Require a repeated series width.
+priv fn wrapped_series(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    if i+2 >= lines.len() || lines[i].width > 2 || lines[i+1].width != 1 { return i }
+    let l = lines[i+2]
+    if l.width < 4 || l.width > 30 || !l.digits || l.b-l.a > 480 || l.a-lines[i].a > 135 { return i }
+    let first = d[lines[i].a..lines[i].b]
+    let second = d[lines[i+1].a..lines[i+1].b]
+    if first.len() == 0 || second.len() == 0 || amount(first) { return i }
+    let part = amount(second)
+    // A year axis followed by short rows is handled by sparse_series.
+    if !part && l.b-l.a == 5*l.width-1 && i+3 < lines.len() &&
+       lines[i+3].width < l.width && lines[i+3].width > 1 { return i }
+    if !part && i+3 < lines.len() && lines[i+3].width == l.width { return i }
+    let same = false
+    let start = if i > 6 { i-6 } else { 0u64 }
+    for k in start..std.num.min(i+9,lines.len()) {
+        if k == i+2 || !lines[k].digits { continue }
+        if lines[k].width == l.width || (!part && lines[k].width == l.width+1) { same = true }
+    }
+    if !same { return i }
+    let a = l.a
+    while a < l.b {
+        let b = std.bytes.find_byte(d,a,l.b,9)
+        if !amount(d[a..b]) { return i }
+        a = b+1
+    }
+    for c in first { out.push_byte(if c == 9 { 32u8 } else { c }) }
+    out.push_byte(if part { 9u8 } else { 32u8 })
+    out.push_bytes(second)
+    out.push_byte(9)
+    out.push_bytes(d[l.a..l.b])
+    i+3
+}
+
+// A stable stub and numeric suffix may end before the last column.
+// Infer trailing omissions only with repeated full rows or a year axis.
+priv fn sparse_series(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let h = lines[i]
+    if h.width < 2 || h.width > 16 || !h.digits || h.b-h.a > 240 { return i }
+    let axis = true
+    let p = h.a
+    while p < h.b {
+        let end = std.bytes.find_byte(d,p,h.b,9)
+        if end-p != 4 || !amount(d[p..end]) { axis = false; break }
+        p = end+1
+    }
+    let begin = if axis { i+1 } else { i }
+    let j = begin
+    let widest = if axis { h.width+1 } else { 0u64 }
+    let full = 0u64
+    let short = 0u64
+    while j < lines.len() && j-i < 80 {
+        let l = lines[j]
+        if l.width > 16 || l.b-l.a > 240 { break }
+        let t = std.bytes.find_byte(d,l.a,l.b,9)
+        if t-l.a > 48 || t == l.a || amount(d[l.a..t]) { break }
+        if l.width == 1 && (!axis || j == begin || l.b-l.a > 18 || l.digits) { break }
+        let a = t+1
+        let valid = true
+        while a < l.b {
+            let b = std.bytes.find_byte(d,a,l.b,9)
+            if !amount(d[a..b]) || (std.bytes.find_byte(d,a,b,32) < b && std.bytes.find_byte(d,a,b,44) == b) { valid = false; break }
+            a = b+1
+        }
+        if !valid || (axis && l.width > widest) { break }
+        if l.width > widest { widest = l.width; short = j-begin; full = 0 }
+        if l.width == widest { full += 1 } else { short += 1 }
+        j += 1
+    }
+    if j-begin < 6 || widest < 3 || short == 0 || full < 2 ||
+       (!axis && (widest > 6 || short*3 > 2*(j-begin))) { return i }
+    if axis {
+        out.push_byte(9)
+        out.push_bytes(d[h.a..h.b])
+        out.push_byte(10)
+    }
+    for k in begin..j {
+        if k != begin { out.push_byte(10) }
+        let l = lines[k]
+        out.push_bytes(d[l.a..l.b])
+        for _n in l.width..widest { out.push_byte(9) }
+    }
+    j
+}
+
+// A repeated group header can establish a missing separator, e.g.
+// "N.Rate  CI  N.  Rate  CI". Verify both halves and the data width
+// before splitting. A section caption occupies its own stub row.
+priv fn group_header(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let h = lines[i]
+    if i+2 >= lines.len() || h.width < 5 || h.width > 30 || h.b-h.a > 512 { return i }
+    let j = if lines[i+1].width == 1 { i+2 } else { i+1 }
+    if j+1 >= lines.len() || lines[j].width != lines[j+1].width || !lines[j].digits || !lines[j+1].digits { return i }
+    if j == i+2 && (lines[i+1].digits || lines[i+1].b-lines[i+1].a > 48) { return i }
+    let width = lines[j].width
+    if (width != h.width+1 && width != h.width+2) || width%2 == 0 { return i }
+    let half = (width-1)/2
+    let joined = width == h.width+2
+    let starts = [0u64;32]
+    starts[0] = h.a
+    for k in 0..h.width { starts[k+1] = std.bytes.find_byte(d,starts[k],h.b,9)+1 }
+    let mid = h.width-half
+    let cut = starts[1]-1
+    for k in 0..mid {
+        let field = d[starts[k]..starts[k+1]-1]
+        let other = d[starts[mid+k]..starts[mid+k+1]-1]
+        if joined && k == 0 {
+            let suffix = d[starts[mid+1]..starts[mid+2]-1]
+            if other.len() == 0 || suffix.len() == 0 || field.len() < other.len()+suffix.len() ||
+               !std.bytes.eq(field[..other.len()],other) || !std.bytes.eq(field[field.len()-suffix.len()..],suffix) { return i }
+            for c in field[other.len()..field.len()-suffix.len()] { if c != 32 { return i } }
+            cut = h.a+other.len()
+        } else {
+            let col = if joined { mid+k+1 } else { mid+k }
+            if !std.bytes.eq(field,d[starts[col]..starts[col+1]-1]) { return i }
+        }
+    }
+    out.push_byte(9)
+    if joined {
+        out.push_bytes(d[h.a..cut])
+        out.push_byte(9)
+        out.push_bytes(d[cut..h.b])
+    } else { out.push_bytes(d[h.a..h.b]) }
+    if j == i+2 {
+        out.push_byte(10)
+        out.push_bytes(d[lines[i+1].a..lines[i+1].b])
+        for _c in 1..width { out.push_byte(9) }
+    }
+    j
+}

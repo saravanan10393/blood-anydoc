@@ -7,6 +7,7 @@ priv struct Baseline {
     x: f64 = 0.0
     y: f64 = 0.0
     size: f64 = 0.0
+    advance: f64 = 0.0
     scale: f64 = 1.0
     valid: bool = false
     noto: u64 = 0
@@ -45,7 +46,7 @@ priv fn begin_text(previous: TextState, start: u64, stream: [u8], at: u64) -> Te
         prev.valid = false
     }
     TextState { in_text: true, has_on_line: false, has_tm: false, tm_y: 0.0,
-        previous: prev, start: start, previous_chars: previous.previous_chars }
+        previous: prev, start: start, previous_chars: previous.previous_chars, font_size: previous.font_size }
 }
 
 priv fn mark_position(mut st: TextState, op: u8, operands: [ContentOp], length: u64) {
@@ -173,8 +174,11 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
         (right == 239 && end-a >= 3 && out.byte(a+1) >= 172 && out.byte(a+1) <= 187)
     if backwards && !rtl { return }
     let gap = if backwards { prev.x-pos.x-size*chars.to_f64()*0.5 }
+        else if prev.advance > 0.0 { pos.x-prev.x-prev.advance }
         else { pos.x-prev.x-size*prev_chars.to_f64()*0.5 }
-    let tight = chars == 1 && prev_chars == 1 && gap <= size*0.35 &&
+    let measured_join = !backwards && prev.advance > 0.0 && gap >= -size*0.18 && gap < size*0.09 &&
+        left < 128 && right < 128 && (chars == 1 || prev_chars == 1 || gap <= size*0.01)
+    let tight = measured_join || chars == 1 && prev_chars == 1 && gap <= size*0.35 &&
         (rtl || (!backwards && prev.scale > 1.0 && pos.scale > 1.0 && left < 128 && right < 128))
     let punct = right == ',' || right == '.' || right == ';' || right == ':' ||
                 right == ')' || right == '!' || right == '?' || left == '(' || left == '-'
