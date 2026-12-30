@@ -151,7 +151,7 @@ priv fn load_classic_xref(
                 }
                 if !use_slow {
                     let kind: XrefKind = if data[p + 17] == 'n' { .InUse } else { .Free }
-                    let gen = classic_xref_gen(first + i, kind, gen0, p)?
+                    let row = classic_row(first + i, kind, offset0, gen0, p)?
                     let q = p + 18u64
                     if q + 2u64 <= dlen && (data[q] == ' ' || data[q] == '\r') && data[q + 1u64] == '\n' {
                         q += 2u64
@@ -163,7 +163,7 @@ priv fn load_classic_xref(
                     }
                     p = q
                     if all_fresh || (xr[i].kind is .Unset) {
-                        xr[i] = XrefEntry { kind, field2: offset0, field3: gen }
+                        xr[i] = row
                     }
                     fast_ok = true
                 }
@@ -185,9 +185,9 @@ priv fn load_classic_xref(
                 } else {
                     fail .InvalidXref { at: k_tok.tok_start }
                 }
-                let gen = classic_xref_gen(first + i, kind, gi.to_u64(), o_tok.tok_start)?
+                let row = classic_row(first + i, kind, oi.to_u64(), gi.to_u64(), o_tok.tok_start)?
                 if all_fresh || (xr[i].kind is .Unset) {
-                    xr[i] = XrefEntry { kind, field2: oi.to_u64(), field3: gen }
+                    xr[i] = row
                 }
                 skip_ws_comments(data, mut lex)
                 p = lex.pos
@@ -225,6 +225,15 @@ priv fn load_classic_xref(
         }
     }
     (prev, trailer_end)
+}
+
+/// Some producers mark an unused slot as in-use at byte zero with an
+/// impossible generation. Leave it unavailable, including for older revisions.
+priv fn classic_row(num: u64, kind: XrefKind, offset: u64, gen: u64, at: u64) -> XrefEntry fails { Error } {
+    if num != 0 && offset == 0 && gen == 65536 && kind is .InUse {
+        return XrefEntry { kind: .Free, field2: 0, field3: 65535 }
+    }
+    XrefEntry { kind, field2: offset, field3: classic_xref_gen(num,kind,gen,at)? }
 }
 
 /// Validates a classic xref row generation (ISO 32000-1 7.5.4).

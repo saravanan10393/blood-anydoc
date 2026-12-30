@@ -1,74 +1,101 @@
 namespace pdf
 
-// AnyDoc extension for simple fonts with single-byte bfchar maps.
+// A fixed source width is valid for simple fonts and Identity-H CID fonts.
+// Bound expanded ranges across the document, including repeated definitions.
 priv struct FontMap {
     offset: u64
-    chars: Vec<str>
+    width: u64
+    chars: Map<u32,str>
 }
 
-priv fn next_hex(d: [u8], mut pos: u64, end: u64) -> u32 fails { Error } {
-    let start = std.bytes.find_byte(d,pos,end,'<')
-    if start >= end { fail .Unsupported { what: "CMap source" } }
-    let close = std.bytes.find_byte(d,start+1,end,'>')
-    if close >= end || close-start > 5 { fail .Unsupported { what: "CMap sequence" } }
+priv fn hex_word(d: [u8]) -> u32 fails { Error } {
     let v = 0u32
-    for i in (start+1)..close {
-        let c = d[i]
+    for c in d {
         let x = if c >= 48 && c <= 57 { c-48 }
             else if c >= 65 && c <= 70 { c-55 }
             else if c >= 97 && c <= 102 { c-87 }
             else { fail .Unsupported { what: "CMap digit" } }
         v = v*16+x.to_u32()
     }
-    pos = close+1
     v
 }
 
-priv fn parse_map(d: [u8], offset: u64) -> FontMap fails { Error } {
-    let chars = Vec.new<str>()
-    for _i in 0..256 { chars.push("�") }
+priv fn hex_span(d: [u8], mut p: u64, end: u64) -> [u8] {
+    let a = std.bytes.find_byte(d,p,end,'<')
+    if a == end { p = end; return d[end..end] }
+    let b = std.bytes.find_byte(d,a+1,end,'>')
+    if b == end { p = end; return d[end..end] }
+    p = b+1
+    d[a+1..b]
+}
+
+priv fn read_code(d: [u8], mut p: u64, end: u64, width: u64) -> u32 fails { Error } {
+    let digits = hex_span(d,mut p,end)
+    if digits.len() != 2*width { fail .Unsupported { what: "CMap code width" } }
+    hex_word(digits)?
+}
+
+priv fn destination(d: [u8], delta: u32) -> str fails { Error } {
+    if d.len() == 0 || d.len() > 256 || d.len()%4 != 0 {
+        fail .Unsupported { what: "CMap UTF-16" }
+    }
+    let val = std.bytes.Bytes.new()
+    let high = 0u32
+    for j in 0..(d.len()/4) {
+        let cp = hex_word(d[j*4..j*4+4])?
+        if j*4+4 == d.len() { cp += delta }
+        if cp > 65535 { fail .Unsupported { what: "CMap range overflow" } }
+        if high > 0 && cp >= 56320 && cp <= 57343 {
+            scalar(mut val,65536+1024*(high-55296)+cp-56320)
+            high = 0
+        } else {
+            if high > 0 { scalar(mut val,65533); high = 0 }
+            if cp >= 55296 && cp < 56320 { high = cp }
+            else { scalar(mut val,cp) }
+        }
+    }
+    if high > 0 { scalar(mut val,65533) }
+    std.text.from_utf8_lossy(val)
+}
+
+priv fn parse_map(d: [u8], offset: u64, width: u64, mut budget: u64) -> FontMap fails { Error } {
+    let chars = Map.new<u32,str>()
     let p = 0u64
-    if std.bytes.find(d,0,d.len(),"beginbfrange") != d.len() { fail .Unsupported { what: "CMap range" } }
-    let count = 0u64
     while p < d.len() {
-        let begin = std.bytes.find(d,p,d.len(),"beginbfchar")
+        let begin = std.bytes.find(d,p,d.len(),"beginbf")
         if begin == d.len() { break }
-        p = begin+11
-        let end = std.bytes.find(d,p,d.len(),"endbfchar")
+        p = begin+7
+        let range = p+5 <= d.len() && std.bytes.eq(d[p..p+5],"range")
+        if !range && (p+4 > d.len() || !std.bytes.eq(d[p..p+4],"char")) { continue }
+        let terminator = if range { "endbfrange" } else { "endbfchar" }
+        let end = std.bytes.find(d,p,d.len(),terminator)
         if end == d.len() { fail .Unsupported { what: "CMap section" } }
         while std.bytes.find_byte(d,p,end,'<') < end {
-            let key = next_hex(d,mut p,end)?
-            let start = std.bytes.find_byte(d,p,end,'<')
-            if start == end { fail .Unsupported { what: "CMap value" } }
-            let stop = std.bytes.find_byte(d,start+1,end,'>')
-            if stop == end || stop-start > 257 || (stop-start-1)%4 != 0 { fail .Unsupported { what: "CMap UTF-16" } }
-            if key > 255 { fail .Unsupported { what: "multibyte CMap" } }
-            let val = std.bytes.Bytes.new()
-            let high = 0u32
-            for j in 0..((stop-start-1)/4) {
-                let cp = 0u32
-                for k in 0..4 {
-                    let c = d[start+1+j*4+k]
-                    let v = if c >= 48 && c <= 57 { c-48 }
-                        else if c >= 65 && c <= 70 { c-55 }
-                        else if c >= 97 && c <= 102 { c-87 }
-                        else { fail .Unsupported { what: "CMap value digit" } }
-                    cp = cp*16+v.to_u32()
-                }
-                if high > 0 && cp >= 56320 && cp <= 57343 {
-                    scalar(mut val,65536+1024*(high-55296)+cp-56320)
-                    high = 0
-                } else if cp >= 55296 && cp < 56320 { high = cp }
-                else { scalar(mut val,cp) }
+            let lo = read_code(d,mut p,end,width)?
+            let hi = if range { read_code(d,mut p,end,width)? } else { lo }
+            if hi < lo { fail .Unsupported { what: "reversed CMap range" } }
+            while p < end && d[p] <= 32 { p += 1 }
+            let array = range && p < end && d[p] == '['
+            if array { p += 1 }
+            let first = hex_span(d,mut p,end)
+            for code in lo..=hi {
+                let digits = if array && code != lo { hex_span(d,mut p,end) } else { first }
+                let cost = 64+digits.len()
+                if cost > budget { fail .LimitExceeded { what: "CMap expansion" } }
+                budget -= cost
+                let value = destination(digits,if array { 0u32 } else { code-lo })?
+                chars.insert(code,move value)
             }
-            p = stop+1
-            chars[key.to_u64()] = std.text.from_utf8_lossy(val)
-            count += 1
+            if array {
+                while p < end && d[p] <= 32 { p += 1 }
+                if p >= end || d[p] != ']' { fail .Unsupported { what: "CMap array" } }
+                p += 1
+            }
         }
-        p = end+9
+        p = end+terminator.len()
     }
-    if count == 0 { fail .Unsupported { what: "empty CMap" } }
-    FontMap { offset, chars: move chars }
+    if chars.len() == 0 { fail .Unsupported { what: "empty CMap" } }
+    FontMap { offset, width, chars: move chars }
 }
 priv fn scalar(mut out: std.bytes.Bytes, cp: u32) {
     let c = if cp > 1114111 || (cp >= 55296 && cp <= 57343) { 65533u32 } else { cp }
@@ -84,4 +111,8 @@ priv fn scalar(mut out: std.bytes.Bytes, cp: u32) {
         out.push_byte((128 | ((c >> 6) & 63)).to_u8())
     }
     out.push_byte((128 | (c & 63)).to_u8())
+}
+priv fn western(c: u32) -> u32 {
+    let map: [u32; 32] = [8364,65533,8218,402,8222,8230,8224,8225,710,8240,352,8249,338,65533,381,65533,65533,8216,8217,8220,8221,8226,8211,8212,732,8482,353,8250,339,65533,382,376]
+    if c >= 128 && c < 160 { map[c.to_u64()-128] } else { c }
 }

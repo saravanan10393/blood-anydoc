@@ -2,9 +2,8 @@
 ///
 /// Emits content-stream-order text with `\n` line breaks and `\x0c` (form-feed) page
 /// terminators, matching `pdftotext -raw` for 7-bit ASCII single-byte fonts.
-/// Bytes `>= 0x80` are emitted verbatim (not transcoded to UTF-8), and Form XObject
-/// (`Do`) text is not extracted. Selecting a Type0, Type3, embedded or
-/// `/ToUnicode` font requires a supported single-byte bfchar map.
+/// Supports WinAnsi, a subset of glyph differences, and fixed-width
+/// ToUnicode maps for simple and Identity-H fonts. Skips Form XObjects.
 namespace pdf
 
 @derive(Copy, Eq, Show)
@@ -292,6 +291,7 @@ priv const TEXT_RESOURCE_KEY_BYTES_LIMIT: str = "text resource dictionary key by
 /// independently of the stream byte budgets, including on shared resources.
 priv struct TextResources {
     priv maps: Vec<FontMap> = [],
+    priv map_budget: u64 = 16777216,
     priv active: u64 = 0,
     priv page: Option<ObjId> = .None,
     priv remaining: u64 = MAX_TEXT_RESOURCE_LOOKUPS,
@@ -350,10 +350,15 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         let .Some(selected) = text_resolve(data, mut doc, mut res, id)? else { return }
         font = selected
     }
+    let width = 1u64
     if text_entry(data, mut doc, mut res, font, "Subtype")? is .Some(subtype) {
-        let os = doc.objstm_pool.view_of()
-        if obj_is_name(data, doc.arena, os, subtype, "Type0") {
-            fail .Unsupported { what: "Type0 font text extraction" }
+        if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),subtype,"Type0") { width = 2 }
+    }
+    let enc = text_entry(data,mut doc,mut res,font,"Encoding")?
+    if width == 2 {
+        let .Some(id) = enc else { fail .Unsupported { what: "CID encoding" } }
+        if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"Identity-H") {
+            fail .Unsupported { what: "CID encoding" }
         }
     }
     res.active = 0
@@ -362,12 +367,67 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
             fail .Unsupported { what: "CMap stream" }
         }
         for i in 0..res.maps.len() {
-            if res.maps[i].offset == data_start { res.active = i+1; return }
+            if res.maps[i].offset == data_start && res.maps[i].width == width { res.active = i+1; return }
         }
         if res.maps.len() >= 128 { fail .LimitExceeded { what: "CMap count" } }
         let raw = data[data_start..data_start+data_len]
         let decoded = decode_stream_with_dict(data,doc.arena,doc.objstm_pool.view_of(),dict,raw,262144)?
-        res.maps.push(parse_map(decoded,data_start)?)
+        let parsed = parse_map(decoded,data_start,width,mut res.map_budget)?
+        res.maps.push(move parsed)
+        res.active = res.maps.len()
+        return
+    }
+    // Without a Unicode map, preserve surrounding text and emit a single
+    // replacement per unknown CID. Identity-H always uses two-byte codes.
+    if width == 2 {
+        res.active = 4294967293
+        return
+    }
+    if enc is .Some(id) && obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"WinAnsiEncoding") {
+        res.active = 4294967294
+        return
+    }
+    if enc is .Some(id) && text_entry(data,mut doc,mut res,id,"BaseEncoding")? is .Some(base)
+        && obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),base,"WinAnsiEncoding") {
+        let .Some(diff) = text_entry(data,mut doc,mut res,id,"Differences")? else {
+            res.active = 4294967294
+            return
+        }
+        // Separate encoding dictionaries from stream offsets in the map cache.
+        let offset = 4294967296u64 + diff.idx.to_u64()
+        for i in 0..res.maps.len() {
+            if res.maps[i].offset == offset { res.active = i+1; return }
+        }
+        let .Array { start, len } = arena_get(doc.arena,diff) else { fail .Unsupported { what: "font differences" } }
+        if len > 1024 || res.maps.len() >= 128 { fail .LimitExceeded { what: "font differences" } }
+        let chars = Map.new<u32,str>()
+        for c in 0u32..256u32 {
+            let value = std.bytes.Bytes.new()
+            scalar(mut value,western(c))
+            chars.insert(c,std.text.from_utf8_lossy(value))
+        }
+        let code = 256u32
+        for i in 0..len.to_u64() {
+            let item = doc.arena.items[start.to_u64()+i]
+            if arena_get(doc.arena,item) is .Int(n) && n >= 0 && n < 256 {
+                code = n.to_u32()
+                continue
+            }
+            if code >= 256 { fail .Unsupported { what: "font difference index" } }
+            let replacement = "�"
+            for name in ["ff","fi","fl","ffi","ffl","T_h","space","Euro","bullet","endash","emdash"] {
+                if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),item,name) {
+                    replacement = match name {
+                        "T_h" => "Th", "space" => " ", "Euro" => "€", "bullet" => "•",
+                        "endash" => "–", "emdash" => "—", _ => name.clone(),
+                    }
+                    break
+                }
+            }
+            chars.insert(code,move replacement)
+            code += 1
+        }
+        res.maps.push(FontMap { offset, width: 1, chars: move chars })
         res.active = res.maps.len()
         return
     }
@@ -742,15 +802,29 @@ priv fn emit_str_slice(res: TextResources, stream: [u8], kind: StrKind, start: u
     if res.active == 0 { emit_raw(stream,kind,start,end,mut out,max_out)?; return }
     let bytes = std.bytes.Bytes.new()
     emit_raw(stream,kind,start,end,mut bytes,max_out)?
-    for c in bytes.view_of() {
-        if res.active == 4294967295 {
-            check_out_budget(out.len(),3,max_out)?
-            out.push_str("�")
-            continue
+    if res.active == 4294967293 {
+        if bytes.len()%2 != 0 { fail .Unsupported { what: "partial CID" } }
+        check_out_budget(out.len(),3*(bytes.len()/2),max_out)?
+        for _i in 0..(bytes.len()/2) { scalar(mut out,65533) }
+        return
+    }
+    if res.active >= 4294967294 {
+        for c in bytes.view_of() {
+            let cp = if res.active == 4294967295 { 65533u32 } else { western(c.to_u32()) }
+            let count = if cp < 128 { 1u64 } else if cp < 2048 { 2u64 } else { 3u64 }
+            check_out_budget(out.len(),count,max_out)?
+            scalar(mut out,cp)
         }
-        let entry = res.maps[res.active-1].chars[c.to_u64()]
-        check_out_budget(out.len(),entry.len(),max_out)?
-        out.push_str(entry)
+        return
+    }
+    let map = res.maps[res.active-1]
+    if bytes.len()%map.width != 0 { fail .Unsupported { what: "partial CID" } }
+    for i in 0..(bytes.len()/map.width) {
+        let code = if map.width == 1 { bytes.byte(i).to_u32() }
+            else { std.bytes.load_u16_be(bytes.view_of(),2*i).to_u32() }
+        let value = map.chars.get(code) ?? "�"
+        check_out_budget(out.len(),value.len(),max_out)?
+        out.push_str(value)
     }
 }
 

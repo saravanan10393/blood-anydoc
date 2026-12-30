@@ -62,7 +62,7 @@ Install Blood 0.0.27, Clang and wasm-ld (tested with LLVM 19). Set BLOOD_CC and 
     npm run compare
     npm run bench
 
-Run commands from this directory. The tests instantiate the artifact with no import object and verify the import list is empty. They exercise all readers, error handling, output buffer resizing, and oversized or deeply nested inputs. They are regression tests, not a security audit. The JS wrapper limits input to 32 MiB and output to 64 MiB. ZIP limits include 4,096 entries, 16 MiB per entry and 64 MiB total uncompressed data. Isolate workloads when evaluating untrusted files.
+Run commands from this directory. The tests instantiate the artifact with no import object and verify the import list is empty. They exercise all readers, error handling, output buffer resizing, and oversized or deeply nested inputs. They are regression tests, not a security audit. The JS wrapper limits input to 32 MiB and output to 64 MiB. ZIP limits include 4,096 entries, 16 MiB per entry (32 MiB for XLSX worksheet XML) and 64 MiB total uncompressed data. Isolate workloads when evaluating untrusted files.
 
 ## How to read the results
 
@@ -81,7 +81,7 @@ Run commands from this directory. The tests instantiate the artifact with no imp
 | EPUB | Package spine order, basic XHTML markup | CSS, anchors, links, nested lists, metadata |
 | RTF | Groups, basic style controls, escaped bytes and Unicode | Code pages, list tables, styles, nested tables and fallback characters |
 | DOC, PPT | Compound file streams, Word pieces, PowerPoint text atoms | Extended DIFAT, some encodings, complex layout, masters, ordering and notes |
-| PDF | Page selection, JSON, baseline grouping, simple fonts and single-byte bfchar mappings | Font ranges, composite fonts, graphics, reading order and layout. Unknown embedded glyphs can become replacement characters |
+| PDF | Page selection, JSON, baseline grouping, WinAnsi, selected glyph overrides and fixed-width ToUnicode maps (including Identity-H) | Other composite encodings, graphics, reading order and layout. Unknown embedded glyphs can become replacement characters |
 
 ## Interface
 
@@ -90,4 +90,6 @@ Import initSync from index.mjs and pass it the Wasm binary. The returned object 
 ## Sources
 
 - tests contains fixtures from firecrawl/anydoc at 6feb6c2aedd69b97fa8af112ffeb187dcf79986e. Its MIT notice is in tests/LICENSE. The CSV scoring and binary format readers draw on that project's source.
-- vendor contains the Blood v0.0.27 csv, zip, xml and pdf package sources, excluding their test files. See vendor/LICENSE. The PDF reader has local changes in text.blood, layout.blood and cmap.blood to decode single-byte Unicode mappings and handle missing mappings.
+- vendor contains the Blood v0.0.27 csv, zip, xml and pdf package sources, excluding their test files. See vendor/LICENSE. The PDF reader has local changes in text.blood, layout.blood and cmap.blood and parse/xref.blood for fixed-width Unicode mappings, glyph fallbacks and recovery of malformed unused cross-reference slots.
+
+See the [97-document evaluation](evaluation/README.md) for no-OCR text recovery, limitations, timings and reproduction steps.

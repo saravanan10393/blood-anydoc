@@ -4,6 +4,24 @@ priv fn limits() -> zip.Options {
     zip.Options { max_entries: 4096, max_entry_bytes: 16777216, max_inflated_bytes: 67108864 }
 }
 
+// XLSX worksheet XML can dominate a small workbook. Keep the aggregate
+// budget and enforce the original entry cap on every other part.
+priv fn sheet_limits() -> zip.Options {
+    zip.Options { max_entries: 4096, max_entry_bytes: 33554432, max_inflated_bytes: 67108864 }
+}
+
+priv fn office_archive(data: [u8]) -> zip.Archive fails { zip.Error } {
+    let z = zip.Archive.from_bytes_with(data,sheet_limits())?
+    for part in z.entries() {
+        if part.uncompressed_size > 16777216 {
+            if z.find("xl/workbook.xml") is .None || !part.path.starts_with("xl/worksheets/") || !part.path.ends_with(".xml") {
+                fail zip.Error.EntryTooLarge { size: part.uncompressed_size, limit: 16777216 }
+            }
+        }
+    }
+    move z
+}
+
 priv fn identify(z: zip.Archive) -> i32 fails { zip.Error, xml.Error } {
     if z.find("word/document.xml") is .Some(_) { return 3 }
     if z.find("ppt/presentation.xml") is .Some(_) { return 4 }
@@ -34,7 +52,7 @@ priv fn sniff(data: [u8]) -> i32 {
     if std.bytes.cmp(data[..5],"%PDF-") is .Equal { return 10 }
     if std.bytes.cmp(data[..5],"{\\rtf") is .Equal { return 2 }
     if data[0] == 'P' && data[1] == 'K' {
-        return try { identify(zip.Archive.from_bytes_with(data,limits())?)? } catch { _ => 0 }
+        return try { identify(office_archive(data)?)? } catch { _ => 0 }
     }
     0
 }

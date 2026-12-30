@@ -228,7 +228,7 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
 
 priv fn office(data: [u8], k: i32, mut out: std.bytes.Bytes) -> bool fails { zip.Error, xml.Error } {
     let opts = limits()
-    let z = zip.Archive.from_bytes_with(data,opts)?
+    let z = if k == 5 { office_archive(data)? } else { zip.Archive.from_bytes_with(data,opts)? }
     let strings = Vec.new<str>()
 
     if k >= 6 && k <= 8 { return scan(z.bytes("content.xml",opts)?,k,mut strings,mut out)? }
