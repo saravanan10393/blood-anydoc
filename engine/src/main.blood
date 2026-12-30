@@ -39,33 +39,6 @@ priv fn sniff(data: [u8]) -> i32 {
     0
 }
 
-priv fn read_pdf(data: [u8], mut out: std.bytes.Bytes) fails { pdf.Error } {
-    let doc = pdf.parse_doc(data)?
-    let pages = pdf.collect_pages(data,mut doc)?
-    let raw = std.bytes.Bytes.new()
-    pdf.extract_all_text(data,mut doc,pages.view_of(),mut raw)?
-    let text = std.text.from_utf8_lossy(raw)
-    // The extractor terminates each page with a form feed. Preserve gaps
-    // in mixed documents without treating a fully scanned PDF as success.
-    let index = 0u64
-    let recovered = false
-    let start = 0u64
-    let bytes = std.bytes.of_str(text)
-    while index < pages.len() && start < bytes.len() {
-        let end = std.bytes.find_byte(bytes,start,bytes.len(),12)
-        let page = std.text.from_utf8_lossy(bytes[start..end])
-        index += 1
-        if page.trim().is_empty() {
-            paragraph(mut out,"> Page $index has no extractable text. It may need OCR.",0,false)
-        } else {
-            recovered = true
-            paragraph(mut out,page,0,false)
-        }
-        start = end+1
-    }
-    if !recovered { out.clear() }
-}
-
 @export("convert")
 pub fn convert(data: [u8], kind: i32, mut dst: [u8]) -> i32 {
     let k = if kind == 0 { sniff(data) } else { kind }
@@ -76,7 +49,7 @@ pub fn convert(data: [u8], kind: i32, mut dst: [u8]) -> i32 {
         else if k >= 3 && k <= 9 { office(data,k,mut out)? }
         else if k >= 11 && k <= 13 { legacy(data,k,mut out) }
         else if k == 14 { binary_book(data,mut out)? }
-        else if k == 10 { read_pdf(data,mut out)?; out.len() > 0 }
+        else if k == 10 { read_pdf(data,"",false,mut out)?; out.len() > 0 }
         else { return -1 }
     } catch { _ => false }
     if !ok || out.len() > 67108864 { return -2 }

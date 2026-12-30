@@ -4,18 +4,29 @@
 
 Experimental document-to-Markdown port of [Firecrawl AnyDoc](https://github.com/firecrawl/anydoc), following [BloodPDF](https://github.com/ilyasakin/bloodpdf)'s zero-import Wasm approach. The entire conversion engine and its ZIP, XML, CSV, and PDF dependencies are Blood. There is no Rust fallback. JavaScript handles file access, the Wasm ABI, UI and measurement. The Rust Wasm package is used only by tests and benchmarks.
 
-**Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. No structured document API, asset extraction, OCR, encrypted document support, or Python/native SDK is included. This is an independent port.
+**Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. No general document model, asset extraction, OCR, encrypted document support, or Python/native SDK is included. This is an independent port.
+
+## PDF pages and reading accuracy
+
+Get the text, page number, dimensions and text availability for individual pages. In the [studio](https://saravanan10393.github.io/blood-anydoc/) try **Mixed PDF → Page JSON**. In a checkout run either command below.
+
+```sh
+node cli.mjs tests/pdf/handmade-mixed.pdf --json
+node cli.mjs tests/pdf/text.pdf --pages 1-2
+```
+
+The parser now joins adjacent text on a shared baseline across font changes. See the [LiteParse comparison](LITEPARSE.md) and [page API](DEVELOPERS.md#per-page-pdf-text) for examples and limitations.
 
 ## What differs from AnyDoc Wasm 0.2.5?
 
-- **Mixed PDFs.** On the two-page [mixed PDF](tests/pdf/handmade-mixed.pdf), the reference throws `needsOcr` for page 2. Blood returns page 1 and inserts a Markdown notice for page 2. This is partial extraction. Blank pages may also trigger a notice. Both engines reject the [fully scanned PDF](tests/pdf/handmade-scanned.pdf).
+- **Mixed PDFs.** On the two-page [mixed PDF](tests/pdf/handmade-mixed.pdf), the reference throws `needsOcr` for page 2. Blood returns page 1 and inserts a Markdown notice for page 2. This is partial extraction. Blank pages may also trigger a notice. Both Markdown converters reject the [fully scanned PDF](tests/pdf/handmade-scanned.pdf).
 - **Excel identification.** The reference reports `xlsx` for all three Excel fixtures. Blood exposes `xls`, `xlsb` and `xlsx` individually so callers can route files by container type. The reference already reads all three formats.
 
 These behaviors have [regression tests](tests/test.mjs). They do not imply better fidelity across formats.
 
 ## Performance snapshot
 
-The release returned text for all 54 reference-accepted files, with **13 exact Markdown matches**. Timings cover only those matches and one generated CSV. The test compares warmed Wasm modules on Node.js. Less processing in Blood can contribute to faster times.
+The original benchmark build (d775789) returned text for all 54 reference-accepted files, with **13 exact Markdown matches**. Timings cover only those matches and one generated CSV. The test compares warmed Wasm modules on Node.js. Less processing in Blood can contribute to faster times.
 
 | Input | AnyDoc Rust Wasm | Blood Wasm | Ratio |
 | --- | ---: | ---: | ---: |
@@ -70,13 +81,13 @@ Run commands from this directory. The tests instantiate the artifact with no imp
 | EPUB | Package spine order, basic XHTML markup | CSS, anchors, links, nested lists, metadata |
 | RTF | Groups, basic style controls, escaped bytes and Unicode | Code pages, list tables, styles, nested tables and fallback characters |
 | DOC, PPT | Compound file streams, Word pieces, PowerPoint text atoms | Extended DIFAT, some encodings, complex layout, masters, ordering and notes |
-| PDF | Raw text, simple fonts and single-byte bfchar mappings | Font ranges, composite fonts, graphics, reading order and layout. Unknown embedded glyphs can become replacement characters |
+| PDF | Page selection, JSON, baseline grouping, simple fonts and single-byte bfchar mappings | Font ranges, composite fonts, graphics, reading order and layout. Unknown embedded glyphs can become replacement characters |
 
 ## Interface
 
-Import initSync from index.mjs and pass it the Wasm binary. The returned object exposes formatFromBytes(Uint8Array) and toMarkdownBytes(Uint8Array, optionalFormat). Use the csv hint for delimited text. Other hints are lowercase filename extensions. The raw exports detect(ptr,len) and convert(ptr,len,formatId,dest,capacity) operate on linear memory. ID 0 requests detection. Positive IDs follow the formats array in index.mjs. Conversion returns a byte count, including when a larger buffer is needed, or a negative error code. Allocate and release host buffers with blood_alloc and blood_free.
+Import initSync from index.mjs and pass it the Wasm binary. The returned object exposes formatFromBytes(Uint8Array), toMarkdownBytes(Uint8Array, optionalFormat) and pdfPages(Uint8Array, options). Use the csv hint for delimited text. Other hints are lowercase filename extensions. The raw exports detect(ptr,len) and convert(ptr,len,formatId,dest,capacity) operate on linear memory. ID 0 requests detection. Positive IDs follow the formats array in index.mjs. Conversion returns a byte count, including when a larger buffer is needed, or a negative error code. Allocate and release host buffers with blood_alloc and blood_free.
 
 ## Sources
 
 - tests contains fixtures from firecrawl/anydoc at 6feb6c2aedd69b97fa8af112ffeb187dcf79986e. Its MIT notice is in tests/LICENSE. The CSV scoring and binary format readers draw on that project's source.
-- vendor contains the Blood v0.0.27 csv, zip, xml and pdf package sources, excluding their test files. See vendor/LICENSE. The PDF reader has local changes in text.blood and cmap.blood to decode single-byte Unicode mappings and handle missing mappings.
+- vendor contains the Blood v0.0.27 csv, zip, xml and pdf package sources, excluding their test files. See vendor/LICENSE. The PDF reader has local changes in text.blood, layout.blood and cmap.blood to decode single-byte Unicode mappings and handle missing mappings.

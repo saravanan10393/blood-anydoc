@@ -51,6 +51,9 @@ section{min-width:0;scroll-margin-top:24px}
 .code{color:#f8c4bd;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 footer{border-top:1px solid var(--line);padding:26px 0 45px;color:var(--muted);flex-wrap:wrap;font-size:13px}
 @media(max-width:760px){.studio{display:block}.output{border:0;border-top:1px solid var(--line)}#art{opacity:.34;width:48%;top:-25px}.hero{padding:44px 0 32px}.hero p{font-size:15px;max-width:100%}nav{gap:14px;font-size:13px}nav a:first-child{display:none}.name{font-size:17px}header{height:66px}.tools,.pad,.chart{padding-left:15px;padding-right:15px}.lower{padding-top:35px}#preview{min-height:220px;flex:auto;height:230px}.chart select{width:100%}.tools strong{font-size:13px}}
+#pdfTools:not([hidden]){display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#range{border:1px solid #46464f;border-radius:7px;background:#19191d;color:white;padding:10px;min-width:110px;width:150px;flex:1;font:13px var(--mono)}
+#pdfTools button{padding:9px;color:#ff9389}
 </style></head>
 <body>
 <header>
@@ -79,11 +82,16 @@ footer{border-top:1px solid var(--line);padding:26px 0 45px;color:var(--muted);f
 <small>Office · ODF · EPUB · PDF · RTF · CSV<br>32 MiB max</small>
 </div><div class="samples" id="samples"><span class="micro">Try a sample</span></div></div>
 </section>
-<section class="output"><div class="tools"><strong>Markdown</strong><div class="inline"><button id="copy" disabled>Copy</button><a class="btn" id="save" hidden>Download .md</a></div></div>
-<pre id="preview" aria-label="Markdown output"></pre>
+<section class="output"><div class="tools"><strong id="format">Markdown</strong><div class="inline"><button id="copy" disabled>Copy</button><a class="btn" id="save" hidden>Download .md</a></div></div>
+<form id="pdfTools" hidden>
+<button type="button" id="mode">Page JSON</button>
+<input type="text" id="range" aria-label="PDF pages" placeholder="All pages or 1,3-5" maxlength="4096">
+<button type="submit">Extract</button>
+</form>
+<pre id="preview" aria-label="Conversion output"></pre>
 <div id="bar" class="pair"><span id="name"></span><output id="status">Loading…</output></div>
 </section></div>
-<p class="note">Experimental port · Check the output against your original. Complex formatting and embedded content can be lost. Mixed PDFs may return partial text. OCR is unavailable.</p>
+<p class="note">Experimental port · Check the output against your original. Complex formatting and embedded content can be lost. Use Page JSON for PDF page numbers and text. Mixed PDFs may return partial text. OCR is unavailable.</p>
 <section class="lower" id="bench"><span class="micro">01 / Benchmarks</span><h2>Compare conversion times</h2>
 <p>Median time per file in Node.js, with both engines warmed up. Only cases with identical Markdown are timed. Blood matched 13 of 54 reference documents exactly.</p>
 <div class="chart">

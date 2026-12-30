@@ -34,6 +34,12 @@ priv struct TextState {
     priv has_on_line: bool,
     priv has_tm: bool,
     priv tm_y: f64,
+    priv pos: Baseline = Baseline {},
+    priv previous: Baseline = Baseline {},
+    priv previous_chars: u64 = 0,
+    priv start: u64 = 0,
+    priv end_op: u64 = 0,
+    priv multiple: bool = false,
 }
 
 priv fn resolve_obj_with_num(data: [u8], mut doc: Doc, id: ObjId) -> (u32, ObjId) fails { Error } {
@@ -90,6 +96,13 @@ pub fn extract_all_text_with_limits(
     max_decode: u64,
     max_out: u64,
 ) fails { Error } {
+    let ends = Vec.new<u64>()
+    extract_indexed(data, mut doc, pages, mut out, mut ends, max_decode, max_out)?
+}
+
+// Record real page boundaries separately from arbitrary PDF string bytes.
+pub fn extract_indexed(data: [u8], mut doc: Doc, pages: [PageInfo],
+    mut out: std.bytes.Bytes, mut ends: Vec<u64>, max_decode: u64, max_out: u64) fails { Error } {
     check_out_budget(out.len(), 0, max_out)?
     let remaining = max_decode
     let res = TextResources {}
@@ -264,6 +277,7 @@ pub fn extract_all_text_with_limits(
             }
         }
         check_out_budget(out.len(), 1, max_out)?
+        ends.push(out.len())
         out.push_byte(12)
     }
 }
@@ -524,7 +538,7 @@ priv fn extract_page_text(
                 if st.in_text && arr_depth == 0u64 { push_content_op(mut ops, .Other)? }
                 continue
             } else if b == '[' && arr_depth == 0u64 && open_len < 128u64 {
-                if st.in_text {
+                if st.in_text && res.active == 0 {
                     let (ok, np, nol) = try_emit_tj_fast(stream, p, slen, mut out, max_out, st.has_on_line)
                     if ok {
                         st.has_on_line = nol
@@ -582,7 +596,7 @@ priv fn extract_page_text(
                     }
                     resource_name = .None
                     if !st.in_text {
-                        if kl == 2u64 && b == 'B' && stream[p + 1u64] == 'T' { st = TextState { in_text: true, has_on_line: false, has_tm: false, tm_y: 0.0 } }
+                        if kl == 2u64 && b == 'B' && stream[p + 1u64] == 'T' { st = begin_text(st,out.len(),stream,p) }
                     } else {
                         if kl == 2u64 && b == 'T' && stream[p + 1u64] == '*' {
                             if st.has_on_line { push_out_byte(mut out, '\n', max_out)?; st.has_on_line = false }
@@ -694,7 +708,7 @@ priv fn extract_page_text(
                 }
                 if !st.in_text {
                     if n == 2 && stream[tok.start] == 'B' && stream[tok.start + 1] == 'T' {
-                        st.in_text = true; st.has_on_line = false; st.has_tm = false; st.tm_y = 0.0
+                        st = begin_text(st,out.len(),stream,tok.start)
                     }
                 } else {
                     dispatch_text_op(res,stream, tok.start, n, ops.view_of(), tj.view_of(), mut st, mut out, max_out)?
@@ -803,6 +817,7 @@ priv fn dispatch_text_op(
     if n != 2 { return }
     let c1 = stream[at + 1]
     if c0 == 'T' {
+        mark_position(mut st,c1,ops,out.len())
         if c1 == 'j' {
             show_top_str(res,stream, ops, 1, mut st, mut out, max_out)?
         } else if c1 == 'J' {
@@ -858,6 +873,7 @@ priv fn dispatch_text_op(
             }
         }
     } else if c0 == 'E' && c1 == 'T' {
+        finish_run(mut st,mut out,at+2)
         if st.has_on_line {
             push_out_byte(mut out, '\n', max_out)?
             st.has_on_line = false

@@ -1,0 +1,134 @@
+namespace pdf
+
+// Only join adjacent horizontal runs. PDF generators often create a new
+// text object for every style change, even in the middle of a sentence.
+@derive(Copy)
+priv struct Baseline {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    size: f64 = 0.0
+    valid: bool = false
+}
+
+// Drawing a rule, underline or strike between text runs often uses
+// q ... cm ... Q. A saved and restored transform does not move the next run.
+priv fn changes_transform(stream: [u8], start: u64, end: u64) -> bool {
+    if std.bytes.find(stream,start,end,"cm") == end { return false }
+    let depth = 0u64
+    let changed = 0u64
+    let p = start
+    while p < end {
+        if stream[p] <= 32 { p += 1; continue }
+        let a = p
+        while p < end && stream[p] > 32 { p += 1 }
+        let token = stream[a..p]
+        if std.bytes.eq(token,"q") { depth += 1 }
+        else if std.bytes.eq(token,"Q") && depth > 0 {
+            if changed == depth { changed = 0 }
+            depth -= 1
+        } else if std.bytes.eq(token,"cm") {
+            if depth == 0 { return true }
+            if changed == 0 { changed = depth }
+        }
+    }
+    changed > 0
+}
+
+priv fn begin_text(previous: TextState, start: u64, stream: [u8], at: u64) -> TextState {
+    let prev = previous.previous
+    // A change to the graphics transform makes local coordinates incomparable.
+    if previous.end_op > at || changes_transform(stream,previous.end_op,at) {
+        prev.valid = false
+    }
+    TextState { in_text: true, has_on_line: false, has_tm: false, tm_y: 0.0,
+        previous: prev, start: start, previous_chars: previous.previous_chars }
+}
+
+priv fn mark_position(mut st: TextState, op: u8, operands: [ContentOp], length: u64) {
+    let n = operands.len()
+    if op == 'f' {
+        if n > 0 && operands[n-1] is .Num(size) { st.pos.size = f64_abs(size) }
+        return
+    }
+    if op != 'm' && op != 'd' && op != 'D' { return }
+    if length != st.start { st.multiple = true; return }
+    if n < 2 { return }
+    let .Num(x) = operands[n-2] else { return }
+    let .Num(y) = operands[n-1] else { return }
+    if op == 'm' {
+        if n < 6 { st.multiple = true; return }
+        for j in 0u64..4 {
+            let .Num(v) = operands[n-6+j] else { st.multiple = true; return }
+            let expected = if j == 0 || j == 3 { 1.0 } else { 0.0 }
+            if v != expected { st.multiple = true; return }
+        }
+        st.pos.x = x
+        st.pos.y = y
+    } else {
+        st.pos.x += x
+        st.pos.y += y
+    }
+    st.pos.valid = true
+}
+
+priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
+    let pos = st.pos
+    let prev = st.previous
+    let a = st.start
+    let end = out.len()
+    st.end_op = end_op
+    st.previous.valid = false
+    if !pos.valid || st.multiple || a >= end || !st.has_on_line { return }
+    let chars = 0u64
+    for i in a..end {
+        let c = out.byte(i)
+        if c == 10 || c == 13 { return }
+        if (c & 192) != 128 { chars += 1 }
+    }
+    let prev_chars = st.previous_chars
+    st.previous_chars = chars
+    st.previous = pos
+    if !prev.valid || a < 2 || out.byte(a-1) != 10 || pos.x <= prev.x ||
+       f64_abs(pos.y-prev.y) > 0.5 { return }
+    let left = out.byte(a-2)
+    let right = out.byte(a)
+    // Keep existing spaces and attached punctuation. Large gaps keep a
+    // delimiter between table cells, rather than fusing adjacent values.
+    let size = if prev.size > 0.0 { prev.size } else { 12.0 }
+    let gap = pos.x-prev.x-size*prev_chars.to_f64()*0.5
+    let punct = right == ',' || right == '.' || right == ';' || right == ':' ||
+                right == ')' || right == '!' || right == '?' || left == '(' || left == '-'
+    if left > 32 && right > 32 && !punct {
+        let sep = out.slice_mut(a-1,a)
+        sep[0] = if gap > size*2.0 { 9u8 } else { 32u8 }
+    } else {
+        let buf = out.slice_mut(a-1,end)
+        for j in 1..buf.len() { buf[j-1] = buf[j] }
+        out.resize(end-1,0)
+    }
+}
+
+// Unrotated PDF box dimensions in default user units. The visible crop
+// box takes precedence over the inherited media box.
+pub fn page_size(data: [u8], mut doc: Doc, page: PageInfo) -> (f64,f64) fails { Error } {
+    let box_id = if page.inh_cropbox is .Some(crop) { crop }
+        else if page.inh_mediabox is .Some(media) { media }
+        else { return (0.0,0.0) }
+    let id = resolve_obj(data,mut doc,box_id)?
+    let .Array { start,len } = arena_get(doc.arena,id) else { return (0.0,0.0) }
+    if len != 4 { return (0.0,0.0) }
+    let coords = [0.0f64;4]
+    for i in 0u64..4 {
+        let item = doc.arena.items[start.to_u64()+i]
+        let v = resolve_obj(data,mut doc,item)?
+        coords[i] = match arena_get(doc.arena,v) {
+            .Int(n) => n.to_f64(),
+            .Real(span) => std.num.parse_f64(span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)) catch { _ => return (0.0,0.0) },
+            _ => return (0.0,0.0)
+        }
+    }
+    let w = f64_abs(coords[2]-coords[0])
+    let h = f64_abs(coords[3]-coords[1])
+    if !std.f64.is_finite(w) || !std.f64.is_finite(h) { return (0.0,0.0) }
+    (w,h)
+}

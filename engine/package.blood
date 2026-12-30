@@ -3,5 +3,5 @@ Package {
     version: "0.1.0"
     caps: []
     deps: [Dep { name: "zip", caps: [] }, Dep { name: "pdf", caps: [] }, Dep { name: "xml", caps: [] }, Dep { name: "csv", caps: [] }]
-    ffi: Ffi { symbols: ["convert", "detect"] }
+    ffi: Ffi { symbols: ["convert", "detect", "pdf_pages"] }
 }

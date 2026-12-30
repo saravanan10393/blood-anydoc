@@ -4,11 +4,12 @@
   },
   "private": true,
   "scripts": {
-    "test": "node tests/test.mjs",
+    "test": "node tests/test.mjs && node tests/pages.mjs",
     "bench": "node tests/compare.mjs tests --bench",
     "compare": "node tests/compare.mjs",
     "build": "./build.sh",
-    "site": "node bundle.mjs"
+    "site": "node bundle.mjs",
+    "compare:pdf": "node tests/liteparse.mjs"
   },
   "name": "blood-anydoc"
 }

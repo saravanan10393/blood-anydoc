@@ -11,6 +11,8 @@ node cli.mjs tests/docx/handmade-outline.docx > outline.md
 node cli.mjs tests/csv/sheet.csv
 node cli.mjs - csv < tests/csv/handmade-quoted.csv
 node cli.mjs tests/pdf/handmade-mixed.pdf
+node cli.mjs tests/pdf/handmade-mixed.pdf --json
+node cli.mjs tests/pdf/text.pdf --pages 2
 ```
 
 The CLI writes Markdown to stdout and errors to stderr. It exits with 1 on a failed conversion and 2 for a missing input. Pass a lowercase format after the filename to override detection. Use the csv hint for signatureless streams, including TSV.
@@ -30,6 +32,23 @@ console.log(anydoc.toMarkdownBytes(bytes))
 const csv = new TextEncoder().encode('Name,Qty\nBolts,42')
 console.log(anydoc.toMarkdownBytes(csv, 'csv'))
 ```
+
+## Per-page PDF text
+
+Use `pdfPages` for page citations, splitting a document or routing pages with missing text to a separate OCR process. Call it with a Uint8Array and an optional page selection. The parser reads the PDF page tree, then extracts the selected pages under a shared decoding budget. Page numbers refer to the original PDF and start at one.
+
+```js
+const bytes = await readFile('./tests/pdf/handmade-mixed.pdf')
+const report = anydoc.pdfPages(bytes, { targetPages: '1-2' })
+console.log(report.totalPages) // 2
+console.log(report.pages[0].text) // Text on the first page
+console.log(report.pages.filter(page => !page.hasText).map(page => page.pageNum)) // [2]
+```
+
+- Omit `targetPages` or pass an empty string for all pages. Use `2,1` to change order, `1,3-5` for disjoint pages, or `2-` through the last page. Repeated page numbers repeat the page. Selections are limited to 4,096 UTF-8 bytes. Out-of-bounds and reversed ranges throw RangeError.
+- `totalPages` is the document count before selection. Each page has `pageNum`, `width`, `height`, `text` and `hasText`. Dimensions are unrotated PDF user units from CropBox or MediaBox, zero when unavailable. Page text is trimmed. A tab may separate widely spaced text on one baseline.
+- `hasText` reports whether any non-whitespace text was extracted. A blank page, scanned image or unsupported content can all have no text. This flag cannot determine which pages need OCR. The JSON method keeps empty pages even when the whole PDF lacks text.
+- In the CLI, `--pages` implies `--json`. In the studio, open **Mixed PDF** or choose a PDF, select **Page JSON**, enter a page range and click **Extract**. Copy or download the JSON, or switch back to the full Markdown view.
 
 ## Browser
 
@@ -64,11 +83,12 @@ Conversion is synchronous. For large files move it to a worker as in [worker.mjs
 
 | Function | Result |
 | --- | --- |
-| initSync(wasmBytes) | Checks for zero imports, instantiates the module and returns the two methods below |
+| initSync(wasmBytes) | Checks for zero imports, instantiates the module and returns the methods below |
 | formatFromBytes(bytes) | Lowercase format string or undefined, including for CSV |
 | toMarkdownBytes(bytes, format?) | UTF-8 decoded Markdown string, possibly partial |
+| pdfPages(bytes, {targetPages}?) | PDF document count and selected page records |
 
-Inputs must be nonempty Uint8Array values up to 32 MiB. Node Buffers work too. The adapter throws RangeError for size and input type violations, and Error for unknown hints, failed detection and invalid documents. Conversion has a 64 MiB output limit. Keep a copy of the original. A successful call does not guarantee complete extraction. Page notices in recovered PDFs are plain Markdown. Blank pages and scans can both trigger them. A PDF with no extractable text fails. No OCR service is contacted.
+Inputs must be nonempty Uint8Array values up to 32 MiB. Node Buffers work too. The adapter throws RangeError for size and input type violations, and Error for unknown hints, failed detection and invalid documents. Conversion has a 64 MiB output limit. Keep a copy of the original. A successful call does not guarantee complete extraction. Page notices in recovered PDFs are plain Markdown. Blank pages and scans can both trigger them. Markdown conversion fails for a PDF with no extractable text. No OCR service is contacted.
 
 The adapter has no toDocument method, asset API or hosted OCR option. See [reader coverage](README.md#reader-coverage) for format-specific differences.
 
@@ -90,6 +110,8 @@ The engine uses linear memory and 32-bit pointers. All byte lengths are in bytes
 | 5 | xlsx | 12 | ppt |
 | 6 | odt | 13 | xls |
 | 7 | odp | 14 | xlsb |
+
+The PDF-only export `pdf_pages(inputPtr, inputLen, selectionPtr, selectionLen, outputPtr, capacity)` uses the same allocation and retry rules. Pass 0 for both selection arguments to include all pages. Otherwise pass a UTF-8 range string in its own buffer. The result is a JSON byte count, -2 on extraction failure or -3 for an invalid range. The Blood module handles page selection and JSON encoding.
 
 ## Build, test and deploy
 

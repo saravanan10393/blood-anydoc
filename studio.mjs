@@ -13,7 +13,7 @@ const getFile = async path => {
 const readSample = async path => (await getFile('tests/'+path)).arrayBuffer()
 const benchmark = async () => (await getFile('benchmark.txt')).text()
 const spawn = () => new Worker('./worker.mjs',{type:'module'})
-let worker, markdown, sequence = 0
+let worker, result, current, sequence = 0
 const save = el('save')
 function reset() {
   worker?.terminate()
@@ -24,14 +24,21 @@ function reset() {
   el('copy').textContent = 'Copy'
   el('preview').textContent = ''
   el('status').textContent = 'Converting…'
-  markdown = ''
+  result = ''
 }
 function error(message) {
   worker?.terminate()
   el('status').textContent = 'Conversion failed'
   el('preview').textContent = message
 }
-async function run(file, sample, button) {
+async function run(file, sample, button, json=false, reuse=false) {
+  if (!reuse) {
+    el('pdfTools').hidden = true
+    el('range').value = ''
+  }
+  el('format').textContent = json ? 'Page JSON' : 'Markdown'
+  el('mode').textContent = json ? 'Markdown' : 'Page JSON'
+  el('save').textContent = json ? 'Download .json' : 'Download .md'
   const id = ++sequence
   reset()
   for (const b of el('samples').querySelectorAll('button')) b.classList.toggle('active', b===button)
@@ -40,26 +47,33 @@ async function run(file, sample, button) {
   try {
     if (sample) file = new File([await readSample(sample)],name)
     if (sequence !== id) return
+    current = {file,button,json}
     worker = spawn()
     worker.onerror = () => { if (sequence===id) error('Could not start the conversion worker.') }
     worker.onmessage = ({data}) => {
       if (sequence!==id) return
       worker.terminate()
+      el('pdfTools').hidden = !data.pdf
       if(data.error) return error(data.error)
-      markdown = data.markdown
-      el('status').textContent = data.ms.toFixed(2)+' ms · '+markdown.length.toLocaleString()+' chars'
-      el('preview').textContent = markdown.slice(0,100000)+(markdown.length>100000?'\n… Preview truncated. Download the complete Markdown below.':'')
+      result = data.text
+      el('status').textContent = data.ms.toFixed(2)+' ms · '+result.length.toLocaleString()+' chars'
+      el('preview').textContent = result.slice(0,100000)+(result.length>100000?'\n… Preview truncated. Download the complete output below.':'')
       el('copy').disabled = false
-      save.href = URL.createObjectURL(new Blob([markdown],{type:'text/markdown'}))
-      save.download = name+'.md'
+      save.href = URL.createObjectURL(new Blob([result],{type:json?'application/json':'text/markdown'}))
+      save.download = name+(json?'.json':'.md')
       save.hidden = false
     }
-    worker.postMessage(file)
+    worker.postMessage({file,json,targetPages:el('range').value.trim()})
   } catch(e) { if (sequence===id) error(e.message) }
 }
 el('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText(markdown); el('copy').textContent='Copied' }
+  try { await navigator.clipboard.writeText(result); el('copy').textContent='Copied' }
   catch { el('copy').textContent='Copy unavailable' }
+}
+el('mode').onclick = () => run(current.file,null,current.button,!current.json,true)
+el('pdfTools').onsubmit = event => {
+  event.preventDefault()
+  run(current.file,null,current.button,true,true)
 }
 el('choose').onclick = () => el('file').click()
 el('file').onchange = e => { if(e.target.files[0]) run(e.target.files[0]); e.target.value='' }
