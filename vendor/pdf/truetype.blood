@@ -69,18 +69,32 @@ priv fn reverse_cmap(font: [u8], offset: u64, mut budget: u64) -> FontMap fails 
     FontMap { offset, width: 2, chars: move chars }
 }
 
-priv fn identity_font(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId) fails { Error } {
-    let .Some(list) = text_entry(data,mut doc,mut res,font,"DescendantFonts")? else { return }
-    let .Array { start,len } = arena_get(doc.arena,list) else { return }
-    if len != 1 { return }
+priv fn identity_stream(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId) -> Option<ObjId> fails { Error } {
+    let .Some(list) = text_entry(data,mut doc,mut res,font,"DescendantFonts")? else { return .None }
+    let .Array { start,len } = arena_get(doc.arena,list) else { return .None }
+    if len != 1 { return .None }
     let child = doc.arena.items[start.to_u64()]
-    let .Some(cid) = text_resolve(data,mut doc,mut res,child)? else { return }
-    let .Some(kind) = text_entry(data,mut doc,mut res,cid,"Subtype")? else { return }
-    if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"CIDFontType2") { return }
+    let .Some(cid) = text_resolve(data,mut doc,mut res,child)? else { return .None }
+    let .Some(kind) = text_entry(data,mut doc,mut res,cid,"Subtype")? else { return .None }
+    if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"CIDFontType2") { return .None }
     if text_entry(data,mut doc,mut res,cid,"CIDToGIDMap")? is .Some(gid) &&
-       !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),gid,"Identity") { return }
-    let .Some(desc) = text_entry(data,mut doc,mut res,cid,"FontDescriptor")? else { return }
-    let .Some(file) = text_entry(data,mut doc,mut res,desc,"FontFile2")? else { return }
+       !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),gid,"Identity") { return .None }
+    let .Some(desc) = text_entry(data,mut doc,mut res,cid,"FontDescriptor")? else { return .None }
+    let .Some(file) = text_entry(data,mut doc,mut res,desc,"FontFile2")? else { return .None }
+    .Some(file)
+}
+
+priv fn noto_font(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId) -> bool fails { Error } {
+    let .Some(file) = identity_stream(data,mut doc,mut res,font)? else { return false }
+    let .Stream { dict, data_src: .Main, data_start, data_len } = arena_get(doc.arena,file) else { return false }
+    if res.map_budget < 262144 { return false }
+    res.map_budget -= 262144
+    let bytes = decode_stream_with_dict(data,doc.arena,doc.objstm_pool.view_of(),dict,data[data_start..data_start+data_len],262144) catch { _ => Vec.new<u8>() }
+    noto_revision(bytes)
+}
+
+priv fn identity_font(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId) fails { Error } {
+    let .Some(file) = identity_stream(data,mut doc,mut res,font)? else { return }
     let .Stream { dict, data_src: .Main, data_start, data_len } = arena_get(doc.arena,file) else { return }
     let offset = 8589934592u64+data_start
     for i in 0..res.maps.len() {

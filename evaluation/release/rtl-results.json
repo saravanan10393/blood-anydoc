@@ -13,13 +13,13 @@
     },
     "blood": {
       "matched": 356,
-      "ms": 57.37,
+      "ms": 24.291,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 360,
-      "ms": 76.543,
+      "ms": 54.654,
       "error": false,
       "found": 0
     }
@@ -38,13 +38,13 @@
     },
     "blood": {
       "matched": 378,
-      "ms": 19.024,
+      "ms": 24.289,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 241,
-      "ms": 49.675,
+      "ms": 48.917,
       "error": false,
       "found": 0
     }
@@ -63,13 +63,13 @@
     },
     "blood": {
       "matched": 249,
-      "ms": 11.361,
+      "ms": 8.374,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 144,
-      "ms": 30.937,
+      "ms": 34.044,
       "error": false,
       "found": 0
     }
@@ -88,13 +88,13 @@
     },
     "blood": {
       "matched": 304,
-      "ms": 11.304,
+      "ms": 5.773,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 247,
-      "ms": 50.107,
+      "ms": 49.575,
       "error": false,
       "found": 0
     }
@@ -113,13 +113,13 @@
     },
     "blood": {
       "matched": 298,
-      "ms": 17.05,
+      "ms": 6.514,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 293,
-      "ms": 41.716,
+      "ms": 31.38,
       "error": false,
       "found": 0
     }
@@ -138,13 +138,13 @@
     },
     "blood": {
       "matched": 1092,
-      "ms": 165.473,
+      "ms": 28.116,
       "error": false,
       "found": 1
     },
     "lite": {
       "matched": 1073,
-      "ms": 129.567,
+      "ms": 119.867,
       "error": false,
       "found": 1
     }
@@ -163,13 +163,13 @@
     },
     "blood": {
       "matched": 582,
-      "ms": 180.615,
+      "ms": 36.677,
       "error": false,
       "found": 2
     },
     "lite": {
       "matched": 1289,
-      "ms": 310.781,
+      "ms": 251.209,
       "error": false,
       "found": 0
     }
@@ -188,13 +188,13 @@
     },
     "blood": {
       "matched": 79,
-      "ms": 52.872,
+      "ms": 8.386,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 40,
-      "ms": 50.332,
+      "ms": 44.01,
       "error": false,
       "found": 0
     }
@@ -213,13 +213,13 @@
     },
     "blood": {
       "matched": 113,
-      "ms": 62.749,
+      "ms": 10.931,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 75,
-      "ms": 39.515,
+      "ms": 39.157,
       "error": false,
       "found": 0
     }
@@ -238,13 +238,13 @@
     },
     "blood": {
       "matched": 83,
-      "ms": 14.084,
+      "ms": 16.438,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 53,
-      "ms": 46.578,
+      "ms": 28.668,
       "error": false,
       "found": 0
     }
@@ -263,13 +263,13 @@
     },
     "blood": {
       "matched": 120,
-      "ms": 22.107,
+      "ms": 7.18,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 97,
-      "ms": 54.179,
+      "ms": 43.489,
       "error": false,
       "found": 0
     }
@@ -288,13 +288,13 @@
     },
     "blood": {
       "matched": 79,
-      "ms": 11.871,
+      "ms": 7.417,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 31,
-      "ms": 35.133,
+      "ms": 32.005,
       "error": false,
       "found": 0
     }
@@ -313,13 +313,13 @@
     },
     "blood": {
       "matched": 113,
-      "ms": 37.669,
+      "ms": 8.56,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 63,
-      "ms": 57.699,
+      "ms": 31.948,
       "error": false,
       "found": 0
     }
@@ -338,13 +338,13 @@
     },
     "blood": {
       "matched": 68,
-      "ms": 4.325,
+      "ms": 2.836,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 47,
-      "ms": 89.411,
+      "ms": 23.936,
       "error": false,
       "found": 0
     }
@@ -363,13 +363,13 @@
     },
     "blood": {
       "matched": 134,
-      "ms": 8.926,
+      "ms": 2.419,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 85,
-      "ms": 46.08,
+      "ms": 22.867,
       "error": false,
       "found": 0
     }
@@ -388,13 +388,13 @@
     },
     "blood": {
       "matched": 70,
-      "ms": 9.42,
+      "ms": 1.53,
       "error": false,
       "found": 2
     },
     "lite": {
       "matched": 41,
-      "ms": 18.772,
+      "ms": 8.647,
       "error": false,
       "found": 0
     }
@@ -413,13 +413,13 @@
     },
     "blood": {
       "matched": 479,
-      "ms": 59.313,
+      "ms": 8.105,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 471,
-      "ms": 60.496,
+      "ms": 47.844,
       "error": false,
       "found": 0
     }
@@ -437,14 +437,14 @@
       "found": 0
     },
     "blood": {
-      "matched": 732,
-      "ms": 35.926,
+      "matched": 102,
+      "ms": 10.973,
       "error": false,
       "found": 1
     },
     "lite": {
       "matched": 544,
-      "ms": 113.212,
+      "ms": 74.422,
       "error": false,
       "found": 0
     }
@@ -462,14 +462,14 @@
       "found": 0
     },
     "blood": {
-      "matched": 470,
-      "ms": 21.334,
+      "matched": 23,
+      "ms": 10.052,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 368,
-      "ms": 113.794,
+      "ms": 66.046,
       "error": false,
       "found": 0
     }
@@ -488,13 +488,13 @@
     },
     "blood": {
       "matched": 1223,
-      "ms": 93.07,
+      "ms": 12.799,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 1196,
-      "ms": 175.47,
+      "ms": 102.169,
       "error": false,
       "found": 0
     }
@@ -512,14 +512,14 @@
       "found": 0
     },
     "blood": {
-      "matched": 2002,
-      "ms": 24.12,
+      "matched": 252,
+      "ms": 21.734,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 1388,
-      "ms": 176.576,
+      "ms": 142.706,
       "error": false,
       "found": 0
     }
@@ -538,13 +538,13 @@
     },
     "blood": {
       "matched": 1080,
-      "ms": 7.789,
+      "ms": 7.894,
       "error": false,
       "found": 3
     },
     "lite": {
       "matched": 1093,
-      "ms": 42.177,
+      "ms": 45.409,
       "error": false,
       "found": 3
     }
@@ -563,13 +563,13 @@
     },
     "blood": {
       "matched": 4019,
-      "ms": 54.124,
+      "ms": 42.816,
       "error": false,
       "found": 2
     },
     "lite": {
       "matched": 3925,
-      "ms": 419.527,
+      "ms": 426.236,
       "error": false,
       "found": 2
     }
@@ -588,13 +588,13 @@
     },
     "blood": {
       "matched": 791,
-      "ms": 3.813,
+      "ms": 2.358,
       "error": false,
       "found": 3
     },
     "lite": {
       "matched": 843,
-      "ms": 44.715,
+      "ms": 70.535,
       "error": false,
       "found": 3
     }
@@ -613,13 +613,13 @@
     },
     "blood": {
       "matched": 1227,
-      "ms": 6.156,
+      "ms": 4.909,
       "error": false,
       "found": 2
     },
     "lite": {
       "matched": 1187,
-      "ms": 54.684,
+      "ms": 67.181,
       "error": false,
       "found": 2
     }
@@ -638,13 +638,13 @@
     },
     "blood": {
       "matched": 6162,
-      "ms": 57.721,
+      "ms": 38.329,
       "error": false,
       "found": 0
     },
     "lite": {
       "matched": 5997,
-      "ms": 492.814,
+      "ms": 301.55,
       "error": false,
       "found": 0
     }

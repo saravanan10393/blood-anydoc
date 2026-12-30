@@ -1,5 +1,5 @@
-data 67 errors 0 scorable 67 with text 67 tables in 51
-{'review': 0, 'tables': 209, 'columnBlocks': 6, 'pairs': 16729, 'predicted': 17493, 'expected': 22349, 'tokens': 96826, 'matched': 94501, 'nonempty': 67}
+data 67 errors 0 scorable 67 with text 67 tables in 56
+{'review': 0, 'tables': 229, 'columnBlocks': 6, 'pairs': 17039, 'predicted': 17807, 'expected': 22349, 'tokens': 96826, 'matched': 94501, 'nonempty': 67}
 holdout 47 errors 2 scorable 44 with text 43 tables in 28
 {'review': 3, 'tables': 93, 'columnBlocks': 0, 'pairs': 0, 'predicted': 7912, 'expected': 0, 'tokens': 36349, 'matched': 33935, 'nonempty': 43}
 validation 27 errors 0 scorable 27 with text 27 tables in 12

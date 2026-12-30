@@ -9,6 +9,8 @@ priv struct Baseline {
     size: f64 = 0.0
     scale: f64 = 1.0
     valid: bool = false
+    noto: u64 = 0
+    dots: u32 = 0
     flipped: bool = false
 }
 
@@ -83,6 +85,40 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
     let a = st.start
     let end = out.len()
     st.end_op = end_op
+    // Some printers clip every Nastaliq component in a separate BT.
+    // Pair adjacent components only inside one font and one baseline.
+    if pos.valid && !pos.flipped && pos.noto != 0 && pos.scale > 1.0 && st.has_tm {
+        if a == end && !st.has_on_line { return }
+        st.previous = pos
+        st.previous.x = st.tm_x
+        if st.dot_end == end { st.previous.dots = st.dots }
+        if prev.valid && prev.noto == pos.noto && !prev.flipped && a >= 2 && end > a &&
+           pos.scale == prev.scale && out.byte(a-1) == 10 &&
+           f64_abs(pos.y-prev.y) < 0.92*pos.scale && pos.x-prev.x > -pos.scale &&
+           pos.x-prev.x < 12.0*pos.scale {
+            if prev.dots != 0 && st.first_gid > 0 && a >= 4 &&
+               std.bytes.eq(out.view_of()[a-4..a-1],"�") {
+                let cp = noto_lookup(prev.dots*65536+st.first_gid)
+                let width = if out.byte(a) == 239 { 3u64 } else { 2u64 }
+                if cp != 0 && a+width <= end && (out.byte(a) == 216 || out.byte(a) == 217 ||
+                    out.byte(a) == 218 || out.byte(a) == 219 ||
+                    (width == 3 && std.bytes.eq(out.view_of()[a..a+3],"�"))) {
+                    // The first base may be followed by further letters.
+                    // Only replace the unresolved mark and this base.
+                    let bytes = out.slice_mut(a-4,end)
+                    bytes[0] = (192 | (cp >> 6)).to_u8()
+                    bytes[1] = (128 | (cp & 63)).to_u8()
+                    for j in 4+width..bytes.len() { bytes[j-2-width] = bytes[j] }
+                    out.resize(end-2-width,0)
+                    return
+                }
+            }
+            let buf = out.slice_mut(a-1,end)
+            for j in 1..buf.len() { buf[j-1] = buf[j] }
+            out.resize(end-1,0)
+        }
+        return
+    }
     st.previous.valid = false
     if !pos.valid || a >= end || !st.has_on_line { return }
     // Top-down producers split one visual line at every font/script change.

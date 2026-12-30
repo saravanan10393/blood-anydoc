@@ -1,0 +1,29 @@
+namespace pdf
+
+// A glyph ID is not portable between versions. Require an embedded
+// Identity CIDFontType2 and read the revision from its bounded head table.
+priv fn noto_revision(d: [u8]) -> bool {
+    if d.len() < 12 || std.bytes.load_u32_be(d,0) != 65536 { return false }
+    let n = std.bytes.load_u16_be(d,4).to_u64()
+    if n > 256 || 12+16*n > d.len() { return false }
+    for i in 0..n {
+        let a = 12+16*i
+        if !std.bytes.eq(d[a..a+4],"head") { continue }
+        let p = std.bytes.load_u32_be(d,a+8).to_u64()
+        let len = std.bytes.load_u32_be(d,a+12).to_u64()
+        return len >= 54 && p+len <= d.len() &&
+            std.bytes.load_u32_be(d,p+12) == 1594834165 &&
+            std.bytes.load_u32_be(d,p+4) == 197067
+    }
+    false
+}
+
+priv fn noto_lookup(key: u32) -> u32 {
+    let lo = 0u64
+    let hi = URDU_KEY.len()
+    while lo < hi {
+        let mid = (lo+hi)/2
+        if URDU_KEY[mid] < key { lo = mid+1 } else { hi = mid }
+    }
+    if lo < URDU_KEY.len() && URDU_KEY[lo] == key { URDU_UNICODE[lo] } else { 0 }
+}

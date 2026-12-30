@@ -38,6 +38,11 @@ priv struct TextState {
     priv singles: u64 = 0,
     priv replacement: bool = false,
     priv reversed: bool = false,
+    priv displaced: u32 = 0,
+    priv first_gid: u32 = 0,
+    priv spacer: bool = false,
+    priv dots: u32 = 0,
+    priv dot_end: u64 = 0,
     priv nastaliq: bool = false,
     priv tm_x: f64 = 0.0,
     priv font_size: f64 = 12.0,
@@ -405,7 +410,7 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
             fail .Unsupported { what: "CMap stream" }
         }
         for i in 0..res.maps.len() {
-            if res.maps[i].offset == data_start && res.maps[i].width == width { res.active = i+1; return }
+            if res.maps[i].offset == data_start && res.maps[i].width == width && res.maps[i].owner == font.idx { res.active = i+1; return }
         }
         if res.maps.len() >= 128 { fail .LimitExceeded { what: "CMap count" } }
         let raw = data[data_start..data_start+data_len]
@@ -414,12 +419,18 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         if res.map_budget < 64+decoded.len() { fail .LimitExceeded { what: "font map input" } }
         res.map_budget -= 64+decoded.len()
         let parsed = parse_map(decoded,data_start,width,mut res.map_budget)?
+        parsed.owner = font.idx
+        parsed.win_missing = width == 1 && enc is .Some(w) &&
+            obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),w,"WinAnsiEncoding")
         if text_entry(data,mut doc,mut res,font,"BaseFont")? is .Some(base) {
             if arena_get(doc.arena,base) is .Name(span) && span.len <= 256 {
                 let label = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
                 let name = std.bytes.of_str(label)
                 parsed.nastaliq = std.bytes.find(name,0,name.len(),b"Nastaliq") < name.len() ||
                     std.bytes.find(name,0,name.len(),b"Nastaleeq") < name.len()
+                if width == 2 && parsed.nastaliq && label.contains("NotoNastaliqUrdu") {
+                    parsed.noto307 = noto_font(data,mut doc,mut res,font)?
+                }
                 parsed.adobe_arabic = width == 1 && std.bytes.find(name,0,name.len(),b"AdobeArabic") < name.len()
             }
         }
@@ -486,6 +497,29 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         return
     }
     if text_entry(data, mut doc, mut res, font, "FontDescriptor")? is .Some(descriptor) {
+        // TeX Computer Modern Roman subsets retain OT1 slots when
+        // the PDF omits both the Encoding and ToUnicode dictionaries.
+        if enc is .None && text_entry(data,mut doc,mut res,font,"BaseFont")? is .Some(base) &&
+           arena_get(doc.arena,base) is .Name(span) && span.len <= 32 {
+            let label = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
+            let name = std.bytes.of_str(label)
+            let a = if name.len() > 7 && name[6] == 43 { 7u64 } else { 0u64 }
+            if name.len() > a+3 && name.len() <= a+5 &&
+                (std.bytes.eq(name[a..a+3],"CMR") || std.bytes.eq(name[a..a+3],"Cmr")) {
+                let roman = true
+                for c in name[a+3..] { if c < 48 || c > 57 { roman = false } }
+                if roman {
+                    let offset = 17179869184u64
+                    for i in 0..res.maps.len() {
+                        if res.maps[i].offset == offset { res.active = i+1; return }
+                    }
+                    if res.maps.len() >= 128 { fail .LimitExceeded { what: "font count" } }
+                    res.maps.push(ot1_map(offset))
+                    res.active = res.maps.len()
+                    return
+                }
+            }
+        }
         if enc is .None && text_entry(data,mut doc,mut res,descriptor,"FontFile")? is .Some(file)
             && arena_get(doc.arena,file) is .Stream { dict, data_src: .Main, data_start, data_len } {
             for i in 0..res.maps.len() {
@@ -665,7 +699,7 @@ priv fn extract_page_text(
                             let q = if p < slen && stream[p] == ' ' { p + 1u64 } else { p }
                             if q + 2u64 <= slen && stream[q] == 'T' && stream[q + 1u64] == 'j' && (q + 2u64 == slen || !is_pdf_regular(stream[q + 2u64])) {
                                 check_out_budget(out.len(), e - s, max_out)?
-                                emit_str_slice(res,stream,.LitRaw,s,e,mut out,max_out)?
+                                emit_str_slice(res,mut st,stream,.LitRaw,s,e,mut out,max_out)?
                                 if e > s { st.has_on_line = true }
                                 clear_op_state(mut ops, mut tj, mut in_top_arr, mut arr_start, mut resource_name)
                                 p = q + 2u64
@@ -735,6 +769,7 @@ priv fn extract_page_text(
                            resource_name is .Some((from,to)) && std.bytes.eq(stream[from..to],"ReversedChars") {
                             marks.reversed = marks.depth+1
                         }
+                        st.dots = 0
                         marked_op(stream[p..q],mut marks,mut st,mut out,max_out)?
                     }
                     if kl == 1 && b == 'q' {
@@ -762,6 +797,8 @@ priv fn extract_page_text(
                             }
                             name.clear()
                             decode_name_into(stream, start, end, mut name)?
+                            st.dots = 0
+                            st.displaced = 0
                             check_text_font(data, mut doc, mut res, name.view_of(), via_gs)?
                         }
                     }
@@ -930,7 +967,7 @@ priv fn push_out_byte(mut out: std.bytes.Bytes, b: u8, max_out: u64) fails { Err
 }
 
 @inline
-priv fn emit_str_slice(res: TextResources, stream: [u8], kind: StrKind, start: u64, end: u64, mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
+priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind: StrKind, start: u64, end: u64, mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
     if res.active == 0 { emit_raw(stream,kind,start,end,mut out,max_out)?; return }
     let bytes = std.bytes.Bytes.new()
     emit_raw(stream,kind,start,end,mut bytes,max_out)?
@@ -963,7 +1000,51 @@ priv fn emit_str_slice(res: TextResources, stream: [u8], kind: StrKind, start: u
     for i in 0..(bytes.len()/map.width) {
         let code = if map.width == 1 { bytes.byte(i).to_u32() }
             else { std.bytes.load_u16_be(bytes.view_of(),2*i).to_u32() }
-        let value = map.chars.get(code) ?? "�"
+        if map.noto307 {
+            st.spacer = code >= 966 && code <= 985
+            if !st.pos.flipped && out.len() == st.start { st.first_gid = code }
+        }
+        let entry = map.chars.get(code) ?? ""
+        if map.win_missing && entry.is_empty() && code >= 32 && code <= 126 {
+            push_out_byte(mut out,code.to_u8(),max_out)?
+            continue
+        }
+        let value = if entry.is_empty() { "�" } else { entry }
+        if map.noto307 && (value == "�" ||
+            (st.dot_end == out.len() && st.dots != 0 && noto_lookup(st.dots*65536+code) != 0) ||
+            (code >= 29 && code <= 31 && value == "ٓ") ||
+            (code == 1266 && value == "ؕ") || (code == 33 && value == "ٔ")) {
+            // sp0..sp15 are positioning components. Dot and base may
+            // arrive in separate Tj operators with intervening Td moves.
+            if code >= 966 && code <= 985 { continue }
+            if code >= 69 && code <= 71 {
+                // Dots below an earlier component are displaced over
+                // bari yeh, with a NullMk in their original slot.
+                st.displaced = if code == 69 { 14u32 } else if code == 70 { 16u32 } else { 15u32 }
+                continue
+            }
+            let pair = st.dots != 0 && st.dot_end == out.len() && out.len() >= 3
+            let cp = noto_lookup(if pair { st.dots*65536+code } else { code })
+            st.dots = 0
+            if cp != 0 {
+                if pair && std.bytes.eq(out.view_of()[out.len()-3..],"�") {
+                    out.resize(out.len()-3,0)
+                    if st.anchor > out.len() { st.anchor = out.len() }
+                }
+                check_out_budget(out.len(),2,max_out)?
+                scalar(mut out,cp)
+                continue
+            }
+            if (code >= 11 && code <= 130) || code == 1266 {
+                st.dots = if code == 84 && st.displaced != 0 { st.displaced } else { code }
+                if code == 84 { st.displaced = 0 }
+                st.dot_end = out.len()+3
+                check_out_budget(out.len(),3,max_out)?
+                out.push_str("�")
+                continue
+            }
+        } else { st.dots = 0 }
+        if code == 3 || !map.noto307 { st.displaced = 0 }
         check_out_budget(out.len(),value.len(),max_out)?
         // In legacy Adobe Arabic Type 1 subsets, glyphs are placed
         // visually but the two letters of each ligature map logically.
@@ -1017,7 +1098,7 @@ priv fn emit_raw(stream: [u8], kind: StrKind, start: u64, end: u64, mut out: std
 priv fn show_top_str(res: TextResources, stream: [u8], ops: [ContentOp], min_ops: u64, mut st: TextState, mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
     if ops.len() >= min_ops && ops[ops.len() - 1] is .Str { kind, start, end } {
         let before = out.len()
-        emit_str_slice(res,stream, kind, start, end, mut out, max_out)?
+        emit_str_slice(res,mut st,stream, kind, start, end, mut out, max_out)?
         if out.len() > before { st.has_on_line = true }
     }
 }
@@ -1068,7 +1149,7 @@ priv fn dispatch_text_op(
                         match tj[i] {
                             .Str { kind, start: ss, end: se } => {
                                 let before = out.len()
-                                emit_str_slice(res,stream, kind, ss, se, mut out, max_out)?
+                                emit_str_slice(res,mut st,stream, kind, ss, se, mut out, max_out)?
                                 if out.len() > before { st.has_on_line = true }
                             },
                             .Kern(k) => {
@@ -1086,7 +1167,10 @@ priv fn dispatch_text_op(
                     st.tm_x += tx*st.tm_scale
                     st.tm_y += ty*st.tm_scale
                     let stepped = st.nastaliq
-                    if st.replacement || ((st.reversed || stepped) && f64_abs(ty) < (if stepped { 0.95 } else { 0.7 })*st.font_size && (!stepped || f64_abs(tx) < 2.0*st.font_size)) {
+                    let rise = if stepped && st.spacer && tx == 0.0 { 1.3 }
+                        else if stepped { 0.95 } else { 0.7 }
+                    if st.replacement || ((st.reversed || stepped) && f64_abs(ty) < rise*st.font_size &&
+                        (!stepped || f64_abs(tx) < 32.0*st.font_size)) {
                         // A single marked glyph can be composed from pieces
                         // drawn on several baselines (e.g. Nastaliq).
                         st.anchor = out.len()
@@ -1170,6 +1254,9 @@ priv fn dispatch_text_op(
         }
     } else if c0 == 'E' && c1 == 'T' {
         if res.locate { position_run(mut res,st,out.view_of()) }
+        if st.nastaliq && res.active > 0 && res.active <= res.maps.len() && res.maps[res.active-1].noto307 {
+            st.pos.noto = res.active
+        }
         finish_run(mut st,mut out,at+2)
         if st.has_on_line {
             push_out_byte(mut out, '\n', max_out)?

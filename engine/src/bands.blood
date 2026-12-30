@@ -61,10 +61,10 @@ priv fn table_bands(d: [u8]) -> std.bytes.Bytes {
     let a = 0u64
     while a < d.len() {
         let (next_row,values) = stacked_row(d,a,false,mut out)
-        if values >= 3 && values < 32 {
+        if values >= 2 && values < 32 {
             let (row3,n2) = stacked_row(d,next_row,false,mut out)
             let (_,n3) = stacked_row(d,row3,false,mut out)
-            if values == n2 && values == n3 {
+            if values == n2 && (values == n3 || values == 2) {
                 while a < d.len() {
                     let (_,w) = stacked_row(d,a,false,mut out)
                     if w != values { break }

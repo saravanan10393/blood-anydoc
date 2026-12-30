@@ -1,0 +1,62 @@
+[
+  {
+    "file": "What-to-do-ifdetained-2026-Urdu.pdf",
+    "phrases": 3,
+    "tokens": 17,
+    "previous": {
+      "matched": 1,
+      "ordered": 0,
+      "replacements": 6065
+    },
+    "blood": {
+      "matched": 17,
+      "ordered": 2,
+      "replacements": 19
+    },
+    "lite": {
+      "matched": 1,
+      "ordered": 0,
+      "replacements": 0
+    }
+  },
+  {
+    "file": "Sanctuary-City-Laws-2026-Urdu.pdf",
+    "phrases": 9,
+    "tokens": 72,
+    "previous": {
+      "matched": 6,
+      "ordered": 0,
+      "replacements": 2267
+    },
+    "blood": {
+      "matched": 71,
+      "ordered": 8,
+      "replacements": 6
+    },
+    "lite": {
+      "matched": 5,
+      "ordered": 0,
+      "replacements": 0
+    }
+  },
+  {
+    "file": "KYR-with-ICE-2026-Urdu.pdf",
+    "phrases": 9,
+    "tokens": 87,
+    "previous": {
+      "matched": 85,
+      "ordered": 6,
+      "replacements": 0
+    },
+    "blood": {
+      "matched": 85,
+      "ordered": 6,
+      "replacements": 0
+    },
+    "lite": {
+      "matched": 16,
+      "ordered": 0,
+      "replacements": 0
+    }
+  }
+]

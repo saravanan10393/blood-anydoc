@@ -28,9 +28,33 @@ checks={
     'table adjacency recall':(rate(tables,'pairs','expected'),.70,.95),
     'table adjacency precision':(rate(tables,'pairs','predicted'),.92,.95),
 }
+# Preserve the historical results in the production decision. For
+# candidate testing, compare the three PDFs with broken ToUnicode
+# against manually transcribed passages. Also retain a separate floor
+# for the other 23, so high scores there cannot mask Urdu regressions.
+manual=read('urdu-results.json')
+gold=read('urdu-gold.json')
+assert {r['file'] for r in manual}==set(gold) and len(manual)==3
+assert sum(r['tokens'] for r in manual)==201 and sum(r['phrases'] for r in manual)==29
+extra=read('urdu-extra-results.json')
+assert {r['file'] for r in extra}==set(read('urdu-extra.json')) and len(extra)==3
+assert sum(r['tokens'] for r in extra)==176 and sum(r['phrases'] for r in extra)==21
+rest=[r for r in rtl if r['file'] not in gold]
+assert len(rest)==23
+audit=read('reading-order.json')
+assert len(audit)==26
+checks['RTL token recall outside damaged subset']=(sum(r['blood']['matched'] for r in rest)/sum(r['reference'] for r in rest),.84,.99)
+checks['manual Urdu token recall']=(sum(r['blood']['matched'] for r in manual)/201,.84,.99)
+checks['manual Urdu phrase recovery']=(sum(r['blood']['ordered'] for r in manual)/29,.60,.99)
+checks['expanded reading order']=(sum(r['blood'] for r in audit)/26,.60,.99)
+checks['additional manual Urdu token recall']=(sum(r['blood']['matched'] for r in extra)/176,.84,.99)
+checks['additional manual Urdu phrase recovery']=(sum(r['blood']['ordered'] for r in extra)/21,.60,.99)
 failed=[]
 for k,(value,floor,target) in checks.items():
     print(f'{k} {value:.2%} (candidate floor {floor:.1%}, production target {target:.1%})')
+    if k=='RTL token recall' and '--production' not in sys.argv and '--legacy' not in sys.argv:
+        print('Historical extractor agreement is reported separately. Use --legacy to enforce the old candidate floor.')
+        continue
     if value < (target if '--production' in sys.argv else floor):
         failed.append(k)
 if failed:

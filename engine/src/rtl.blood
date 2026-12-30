@@ -195,6 +195,7 @@ priv fn page_evidence(d: [u8]) -> Evidence {
     let ara = 0i32
     let plain = 0i32
     let endings = 0i32
+    let initial_finals = 0u32
     let persian = false
     let votes = 0i32
     let word = 0u64
@@ -219,7 +220,10 @@ priv fn page_evidence(d: [u8]) -> Evidence {
             if cp == 1740 || cp == 1705 || cp == 1711 || cp == 1662 { persian = true }
             if run == 0 { word = begin }
             if run == 1 && previous == 1575 && cp == 1604 { endings -= 1 }
-            if run == 0 && (cp == 1746 || cp == 1722) { endings += 1 }
+            if run == 0 && (cp == 1746 || cp == 1722) {
+                endings += 1
+                initial_finals |= if cp == 1746 { 1u32 } else { 2u32 }
+            }
             run += 1
         } else {
             if run > 0 { votes += persian_vote(d[word..begin]) }
@@ -254,7 +258,9 @@ priv fn page_evidence(d: [u8]) -> Evidence {
     if run >= 3 && previous2 == 1604 && previous == 1575 { endings += 1 }
     if run > 0 { votes += persian_vote(d[word..]) }
     if persian && (votes >= 3 || votes <= -3) { plain += votes }
-    if endings >= 3 { plain += endings }
+    // Two distinct Urdu final-only letters at word starts are
+    // stronger evidence than a repeated ambiguous article.
+    if endings >= 3 || (endings >= 2 && initial_finals == 3) { plain += endings }
     if endings <= -3 { plain += endings }
     Evidence { hebrew: heb >= 2 || (heb >= 0 && heb_terminal > 0), shaped: ara >= 2, plain: plain > 0 }
 }

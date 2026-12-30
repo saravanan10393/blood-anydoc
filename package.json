@@ -35,6 +35,7 @@
     "cli.mjs",
     "vendor/LICENSE",
     "UNICODE-LICENSE.txt",
+    "NOTO-OFL.txt",
     "DEVELOPERS.md",
     "LICENSE"
   ],

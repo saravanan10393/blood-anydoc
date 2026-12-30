@@ -69,3 +69,18 @@ priv fn type1_map(d: [u8], offset: u64) -> FontMap {
     }
     FontMap { offset, width: 1, chars: move chars }
 }
+
+priv fn ot1_map(offset: u64) -> FontMap {
+    let chars = Map.new<u32,str>()
+    let low = ["Γ","Δ","Θ","Λ","Ξ","Π","Σ","Υ","Φ","Ψ","Ω","ff","fi","fl","ffi","ffl","ı","ȷ","`","´","ˇ","˘","¯","˚","¸","ß","æ","œ","ø","Æ","Œ","Ø","ł"]
+    for i in 0..low.len() { chars.insert(i.to_u32(),low[i].clone()) }
+    for i in 33u64..128 {
+        let buf = std.bytes.Bytes.new()
+        scalar(mut buf,i.to_u32())
+        chars.insert(i.to_u32(),std.text.from_utf8_lossy(buf))
+    }
+    let codes = [34u32,39,60,62,92,94,95,96,123,124,125,126,127]
+    let replacements = ["”","’","¡","¿","“","ˆ","˙","‘","–","—","˝","˜","¨"]
+    for j in 0..codes.len() { chars.insert(codes[j],replacements[j].clone()) }
+    FontMap { offset, width: 1, chars: move chars }
+}

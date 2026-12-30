@@ -6,13 +6,13 @@
     "inferred": false,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 4.444,
+    "autoMs": 0.833,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.53,
+    "explicitMs": 0.614,
     "liteOutputLines": 10,
     "lite": 0,
-    "liteMs": 8.069
+    "liteMs": 2.908
   },
   {
     "file": "ar-visual-rtl.pdf",
@@ -21,13 +21,13 @@
     "inferred": true,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.624,
+    "autoMs": 0.512,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 1.158,
+    "explicitMs": 0.395,
     "liteOutputLines": 10,
     "lite": 7,
-    "liteMs": 3.974
+    "liteMs": 4.465
   },
   {
     "file": "ar-visual-ltr.pdf",
@@ -36,13 +36,13 @@
     "inferred": true,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.668,
+    "autoMs": 0.873,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.407,
+    "explicitMs": 0.705,
     "liteOutputLines": 10,
     "lite": 1,
-    "liteMs": 4.773
+    "liteMs": 5.143
   },
   {
     "file": "he-logical.pdf",
@@ -51,13 +51,13 @@
     "inferred": false,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.3,
+    "autoMs": 0.424,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.268,
+    "explicitMs": 1.731,
     "liteOutputLines": 10,
     "lite": 0,
-    "liteMs": 3.425
+    "liteMs": 17.047
   },
   {
     "file": "he-visual-rtl.pdf",
@@ -66,13 +66,13 @@
     "inferred": true,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.303,
+    "autoMs": 0.321,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.248,
+    "explicitMs": 0.283,
     "liteOutputLines": 10,
     "lite": 7,
-    "liteMs": 4.501
+    "liteMs": 3.998
   },
   {
     "file": "he-visual-ltr.pdf",
@@ -81,13 +81,13 @@
     "inferred": true,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.376,
+    "autoMs": 0.518,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.306,
+    "explicitMs": 0.887,
     "liteOutputLines": 11,
     "lite": 0,
-    "liteMs": 3.443
+    "liteMs": 6.127
   },
   {
     "file": "fa-logical.pdf",
@@ -96,13 +96,13 @@
     "inferred": false,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.31,
+    "autoMs": 0.371,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.214,
+    "explicitMs": 0.3,
     "liteOutputLines": 10,
     "lite": 0,
-    "liteMs": 3.378
+    "liteMs": 8.121
   },
   {
     "file": "fa-visual-rtl.pdf",
@@ -111,13 +111,13 @@
     "inferred": false,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.291,
+    "autoMs": 0.304,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.254,
+    "explicitMs": 0.327,
     "liteOutputLines": 10,
     "lite": 8,
-    "liteMs": 3.83
+    "liteMs": 5.682
   },
   {
     "file": "fa-visual-ltr.pdf",
@@ -126,13 +126,13 @@
     "inferred": false,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.358,
+    "autoMs": 0.456,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.345,
+    "explicitMs": 0.376,
     "liteOutputLines": 10,
     "lite": 0,
-    "liteMs": 4.052
+    "liteMs": 4.593
   },
   {
     "file": "ur-logical.pdf",
@@ -141,13 +141,13 @@
     "inferred": false,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.321,
+    "autoMs": 0.339,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.261,
+    "explicitMs": 0.31,
     "liteOutputLines": 10,
     "lite": 0,
-    "liteMs": 2.936
+    "liteMs": 5.569
   },
   {
     "file": "ur-visual-rtl.pdf",
@@ -156,13 +156,13 @@
     "inferred": true,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.338,
+    "autoMs": 0.44,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.432,
+    "explicitMs": 0.456,
     "liteOutputLines": 10,
     "lite": 5,
-    "liteMs": 2.85
+    "liteMs": 8.108
   },
   {
     "file": "ur-visual-ltr.pdf",
@@ -171,13 +171,13 @@
     "inferred": true,
     "autoOutputLines": 10,
     "auto": 10,
-    "autoMs": 0.326,
+    "autoMs": 0.488,
     "explicitOutputLines": 10,
     "explicit": 10,
-    "explicitMs": 0.289,
+    "explicitMs": 0.486,
     "liteOutputLines": 10,
     "lite": 1,
-    "liteMs": 2.604
+    "liteMs": 5.573
   },
   {
     "file": "ar-unshaped.pdf",
@@ -186,13 +186,13 @@
     "inferred": true,
     "autoOutputLines": 5,
     "auto": 5,
-    "autoMs": 0.24,
+    "autoMs": 0.254,
     "explicitOutputLines": 5,
     "explicit": 5,
-    "explicitMs": 0.186,
+    "explicitMs": 0.23,
     "liteOutputLines": 5,
     "lite": 3,
-    "liteMs": 3.074
+    "liteMs": 2.658
   },
   {
     "file": "he-unshaped.pdf",
@@ -201,13 +201,13 @@
     "inferred": true,
     "autoOutputLines": 5,
     "auto": 5,
-    "autoMs": 0.113,
+    "autoMs": 0.207,
     "explicitOutputLines": 5,
     "explicit": 5,
-    "explicitMs": 0.114,
+    "explicitMs": 0.184,
     "liteOutputLines": 5,
     "lite": 4,
-    "liteMs": 1.754
+    "liteMs": 3.391
   },
   {
     "file": "fa-unshaped.pdf",
@@ -216,13 +216,13 @@
     "inferred": true,
     "autoOutputLines": 5,
     "auto": 5,
-    "autoMs": 0.23,
+    "autoMs": 0.302,
     "explicitOutputLines": 5,
     "explicit": 5,
-    "explicitMs": 0.211,
+    "explicitMs": 0.5,
     "liteOutputLines": 5,
     "lite": 3,
-    "liteMs": 2.425
+    "liteMs": 9.529
   },
   {
     "file": "ur-unshaped.pdf",
@@ -231,13 +231,13 @@
     "inferred": true,
     "autoOutputLines": 5,
     "auto": 5,
-    "autoMs": 0.269,
+    "autoMs": 0.357,
     "explicitOutputLines": 5,
     "explicit": 5,
-    "explicitMs": 0.269,
+    "explicitMs": 0.347,
     "liteOutputLines": 5,
     "lite": 3,
-    "liteMs": 2.183
+    "liteMs": 2.823
   },
   {
     "file": "ar-isolated-logical.pdf",
@@ -246,13 +246,13 @@
     "inferred": false,
     "autoOutputLines": 1,
     "auto": 1,
-    "autoMs": 0.094,
+    "autoMs": 0.145,
     "explicitOutputLines": 1,
     "explicit": 1,
-    "explicitMs": 0.073,
+    "explicitMs": 0.121,
     "liteOutputLines": 1,
     "lite": 0,
-    "liteMs": 1.573
+    "liteMs": 2.106
   },
   {
     "file": "ar-isolated-visual-rtl.pdf",
@@ -261,13 +261,13 @@
     "inferred": false,
     "autoOutputLines": 1,
     "auto": 0,
-    "autoMs": 0.074,
+    "autoMs": 0.121,
     "explicitOutputLines": 1,
     "explicit": 1,
-    "explicitMs": 0.123,
+    "explicitMs": 0.118,
     "liteOutputLines": 1,
     "lite": 1,
-    "liteMs": 2.025
+    "liteMs": 4.135
   },
   {
     "file": "he-isolated-logical.pdf",
@@ -276,13 +276,13 @@
     "inferred": false,
     "autoOutputLines": 1,
     "auto": 1,
-    "autoMs": 0.089,
+    "autoMs": 0.133,
     "explicitOutputLines": 1,
     "explicit": 1,
-    "explicitMs": 0.121,
+    "explicitMs": 0.126,
     "liteOutputLines": 1,
     "lite": 0,
-    "liteMs": 1.786
+    "liteMs": 2.265
   },
   {
     "file": "he-isolated-visual-rtl.pdf",
@@ -291,13 +291,13 @@
     "inferred": false,
     "autoOutputLines": 1,
     "auto": 0,
-    "autoMs": 0.165,
+    "autoMs": 0.177,
     "explicitOutputLines": 1,
     "explicit": 1,
-    "explicitMs": 0.2,
+    "explicitMs": 0.158,
     "liteOutputLines": 1,
     "lite": 1,
-    "liteMs": 3.005
+    "liteMs": 1.796
   },
   {
     "file": "fa-isolated-logical.pdf",
@@ -306,13 +306,13 @@
     "inferred": false,
     "autoOutputLines": 1,
     "auto": 1,
-    "autoMs": 0.162,
+    "autoMs": 0.153,
     "explicitOutputLines": 1,
     "explicit": 1,
-    "explicitMs": 0.131,
+    "explicitMs": 0.142,
     "liteOutputLines": 1,
     "lite": 0,
-    "liteMs": 3.46
+    "liteMs": 2.326
   },
   {
     "file": "fa-isolated-visual-rtl.pdf",
@@ -321,13 +321,13 @@
     "inferred": false,
     "autoOutputLines": 1,
     "auto": 0,
-    "autoMs": 0.119,
+    "autoMs": 0.164,
     "explicitOutputLines": 1,
     "explicit": 1,
-    "explicitMs": 0.12,
+    "explicitMs": 0.153,
     "liteOutputLines": 1,
     "lite": 1,
-    "liteMs": 3.664
+    "liteMs": 3.319
   },
   {
     "file": "ur-isolated-logical.pdf",
@@ -336,13 +336,13 @@
     "inferred": false,
     "autoOutputLines": 1,
     "auto": 1,
-    "autoMs": 0.12,
+    "autoMs": 0.112,
     "explicitOutputLines": 1,
     "explicit": 1,
-    "explicitMs": 0.119,
+    "explicitMs": 0.148,
     "liteOutputLines": 1,
     "lite": 0,
-    "liteMs": 1.659
+    "liteMs": 1.917
   },
   {
     "file": "ur-isolated-visual-rtl.pdf",
@@ -351,12 +351,12 @@
     "inferred": false,
     "autoOutputLines": 1,
     "auto": 0,
-    "autoMs": 0.13,
+    "autoMs": 0.136,
     "explicitOutputLines": 1,
     "explicit": 1,
-    "explicitMs": 0.128,
+    "explicitMs": 0.112,
     "liteOutputLines": 1,
     "lite": 1,
-    "liteMs": 1.812
+    "liteMs": 4.457
   }
 ]

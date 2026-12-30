@@ -14,7 +14,7 @@ with TemporaryDirectory() as tmp:
     pkg.mkdir()
     shutil.copyfile(root/'bindings/blood_anydoc.py',pkg/'__init__.py')
     shutil.copyfile(root/'docs/anydoc.wasm',pkg/'anydoc.wasm')
-    for name in ['LICENSE','UNICODE-LICENSE.txt','vendor/LICENSE']:
+    for name in ['LICENSE','UNICODE-LICENSE.txt','NOTO-OFL.txt','vendor/LICENSE']:
         shutil.copyfile(root/name,work/name.replace('/','-'))
     (work/'pyproject.toml').write_text(f'''
 [build-system]

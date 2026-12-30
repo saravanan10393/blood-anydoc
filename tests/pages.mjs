@@ -324,3 +324,34 @@ const ligature=sample('BT /F1 12 Tf 10 20 Td <030201> Tj ET',
   ['<< /Length '+ligatureMap.length+' >>\nstream\n'+ligatureMap+'\nendstream'])
 assert.equal(pdfPages(ligature,{rtl:'visual-rtl'}).pages[0].text,'ضراب')
 console.log('Stepped Nastaliq, mixed identifiers, Arabic marks and repeated numeric rows passed.')
+
+// Test version-gated, split dot/base recovery without shipping a font.
+function notoSubset(revision, body, gid='/Identity') {
+  const head=Buffer.alloc(82)
+  head.writeUInt32BE(65536);head.writeUInt16BE(1,4);head.write('head',12)
+  head.writeUInt32BE(28,20);head.writeUInt32BE(54,24)
+  head.writeUInt32BE(revision,32);head.writeUInt32BE(0x5f0f3cf5,40)
+  const entries='4 beginbfchar <000D> <0000> <03C6> <0000> <0244> <0633> <016E> <0000> endbfchar'
+  return sample('BT /F1 12 Tf 20 30 Td '+body+' ET',
+    '<< /BaseFont /AAAAAA+NotoNastaliqUrdu-Regular /Subtype /Type0 /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 9 0 R >>',[
+      '<< /Subtype /CIDFontType2 /CIDToGIDMap '+gid+' /FontDescriptor 7 0 R >>',
+      '<< /FontFile2 8 0 R >>',
+      '<< /Length 82 >>\nstream\n'+head.toString('latin1')+'\nendstream',
+      '<< /Length '+entries.length+' >>\nstream\n'+entries+'\nendstream'])
+}
+const dotBody='<000D> Tj 0 2 Td <03C60244> Tj'
+assert.equal(pdfPages(notoSubset(197067,dotBody)).pages[0].text,'ش')
+assert.equal(pdfPages(notoSubset(197067,'<000F016E> Tj')).pages[0].text,'ی')
+assert.equal(pdfPages(notoSubset(197067,'/Span << /ActualText <FEFF062A> >> BDC '+dotBody+' EMC')).pages[0].text,'ت')
+assert.equal(pdfPages(notoSubset(197066,dotBody)).pages[0].text,'��س')
+assert.equal(pdfPages(notoSubset(197067,dotBody,'/Other')).pages[0].text,'��س')
+assert.equal(mapped('4142','1 beginbfchar <41> <0058> endbfchar','/Subtype /TrueType /Encoding /WinAnsiEncoding'),'XB')
+const clippedDots='7 0 0 7 10 100 Tm <000D> Tj ET BT 7 0 0 7 12 102 Tm <03C6> Tj ET BT 7 0 0 7 12 101 Tm <0244> Tj'
+assert.equal(pdfPages(notoSubset(197067,clippedDots)).pages[0].text,'ش')
+assert.equal(pdfPages(notoSubset(197067,clippedDots.replace('12 101','12 80'))).pages[0].text,'�\nس')
+assert.equal(pdfPages(notoSubset(197067,'<00FB> Tj')).pages[0].text,'ے')
+const roman=sample('BT /F1 12 Tf <6F0E6365> Tj ET',
+  '<< /Subtype /Type1 /BaseFont /AAAAAA+CMR10 /FontDescriptor 6 0 R >>',['<< /Flags 4 >>'])
+assert.equal(pdfPages(roman).pages[0].text,'office')
+console.log('Versioned Noto subset recovery, font isolation, OT1 and partial WinAnsi maps passed.')
+assert.equal(pdfPages(notoSubset(197067,clippedDots.replace('<0244>', '<024400FB>'))).pages[0].text,'شے')
