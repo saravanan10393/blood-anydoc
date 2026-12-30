@@ -1,0 +1,130 @@
+{
+  "DocBank-1401.0001.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0001",
+    "sha256": "dad258c0eeb0ce71f2da72e5876acbf31895c52595bc3858d9b6589d5c5de0b2"
+  },
+  "DocBank-1401.0007.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0007",
+    "sha256": "0ce90967d589fe52c15d3e9a488865b4c80ac16a6187385ae63019bdf42ee82b"
+  },
+  "DocBank-1401.0009.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0009",
+    "sha256": "cec4543976a7089706cdfcf308dd2efc986b96aa2478fff7c2a0e41f7a1921ef"
+  },
+  "DocBank-1401.0011.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0011",
+    "sha256": "44827fad2f412884558fde1afac7bce3b8f88a80bd4ed4a9271ac6bac6436203"
+  },
+  "DocBank-1401.0016.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0016",
+    "sha256": "d41bca7005229f16ec9af9e75e9b1a7ed450400a7491a59caf96765945d665f6"
+  },
+  "DocBank-1401.0019.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0019",
+    "sha256": "63f3bec2c9557d3f14f06b3a08bfb06eb4ea1bc5e9ae26a294d6ae2b9da2ed3a"
+  },
+  "DocBank-1401.0020.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0020",
+    "sha256": "71349c1a7076c94f8d44dec62b18454757c4eaa0788a8a398388e5ac13566b65"
+  },
+  "DocBank-1401.0023.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0023",
+    "sha256": "757509647db04500ea230cb381148cea168d4cbc88355740366feac117eedd2e"
+  },
+  "DocBank-1401.0033.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0033",
+    "sha256": "c3237278e1e61837d1784a21eb70845cadb429507925b7d7a7ad18860a9c2f61"
+  },
+  "DocBank-1401.0038.pdf": {
+    "url": "https://arxiv.org/pdf/1401.0038",
+    "sha256": "cd65bbec7590d75625d86148b0e837a254a60ce395a877140b198b99c6cbdc20"
+  },
+  "FinTabNet-AIG-2010.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/a/NYSE_AIG_2010.pdf",
+    "sha256": "d1fdbaed273835882870d11f06a1c4e4ca9891e605ae8168736aef7c67301680"
+  },
+  "FinTabNet-BLK-2011.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/b/NYSE_BLK_2011.pdf",
+    "sha256": "b999248e967b602d3a8cf3af8e8f481b2a684e7ead6bb7c2ddf4c88a57d42003"
+  },
+  "FinTabNet-BMY-2018.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/b/NYSE_BMY_2018.pdf",
+    "sha256": "b8e7c230a5e44d04e0ebe09e605d2f69704ce3efd991a6cd656c65c0ff99becd"
+  },
+  "FinTabNet-CF-2015.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/c/NYSE_CF_2015.pdf",
+    "sha256": "66571b2fa4896807927cbcfebc7f18e7cefb763bbc976db7ab497bc168214e7e"
+  },
+  "FinTabNet-FLS-2012.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/f/NYSE_FLS_2012.pdf",
+    "sha256": "2b3ef63bd28a335014727e9f2727f2b9b976ceb13c8a8e26703efa1a631fe05e"
+  },
+  "FinTabNet-FRT-2010.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/f/NYSE_FRT_2010.pdf",
+    "sha256": "dcca303f95b654e687cf9dd8eb213c6bbbff70c296ee72fc7f9f55eefd0e71bd"
+  },
+  "FinTabNet-PM-2015.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/p/NYSE_PM_2015.pdf",
+    "sha256": "1c14568d981bdd37ecf02d5bc88a5c3bbd21e21e8f4d23b1c874b2e653571558"
+  },
+  "FinTabNet-VLO-2016.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/v/NYSE_VLO_2016.pdf",
+    "sha256": "3d26ee74d00ffdd72bf2ff2362cf600523f7201153306a826f089a589dfa0b77"
+  },
+  "FinTabNet-ZBH-2003.pdf": {
+    "url": "https://www.annualreports.com/HostedData/AnnualReportArchive/z/NYSE_ZBH_2003.pdf",
+    "sha256": "bc31efe0d9314312d2c37112adba023a2688b77ca50131fbe7041ed891c1a631"
+  },
+  "GovReport-GAO-19-280.pdf": {
+    "url": "https://www.gao.gov/assets/gao-19-280.pdf",
+    "sha256": "2d43ea74d53b76cdeadb9ecb5af4df26286f84c45ec5d4e87671ee557cbd2feb"
+  },
+  "GovReport-GAO-19-433.pdf": {
+    "url": "https://www.gao.gov/assets/gao-19-433.pdf",
+    "sha256": "8db19a9a83ba52d6f6f671796cbbcd4628c25957a6f168099881e2ff22406858"
+  },
+  "GovReport-GAO-19-453.pdf": {
+    "url": "https://www.gao.gov/assets/gao-19-453.pdf",
+    "sha256": "2707a3971ebef7f7ecee26d9a53d4d617b2dbc526962a189dd74bd1731572d6e"
+  },
+  "GovReport-GAO-20-325.pdf": {
+    "url": "https://www.gao.gov/assets/gao-20-325.pdf",
+    "sha256": "9566749ee76fc038b1a611d60be904ea16216c74f3a3147bfd27f0cb781ed3f7"
+  },
+  "PubTables-PMC2008195.pdf": {
+    "url": "https://europepmc.org/articles/PMC2008195?pdf=render",
+    "sha256": "98c6255a845dce755d52895e0273c2fb1be0c6ee8a457959848f9b2d93268f2a"
+  },
+  "PubTables-PMC3014903.pdf": {
+    "url": "https://europepmc.org/articles/PMC3014903?pdf=render",
+    "sha256": "7d211262000fa507b7abab585f708e9d3acfb04137e5ae70dfa66578f17582dd"
+  },
+  "PubTables-PMC3344412.pdf": {
+    "url": "https://europepmc.org/articles/PMC3344412?pdf=render",
+    "sha256": "1f11df92b74eaf4fa2682328797b2096541f3b1cb6b9a87f64c30d0e6da2b66d"
+  },
+  "PubTables-PMC4450460.pdf": {
+    "url": "https://europepmc.org/articles/PMC4450460?pdf=render",
+    "sha256": "16f88042cdd6ede9eb0463e500e33bf169be4a6177d133fcc941f4cda30c7cef"
+  },
+  "PubTables-PMC4509494.pdf": {
+    "url": "https://europepmc.org/articles/PMC4509494?pdf=render",
+    "sha256": "fa204290564b87a7e761072460aad594138391c484d6b78d7da12f1fcfb53304"
+  },
+  "PubTables-PMC5142269.pdf": {
+    "url": "https://europepmc.org/articles/PMC5142269?pdf=render",
+    "sha256": "da216a8817918012940b7cc81eabe9a25930000c2c6ee0369148bd6cfa5959ed"
+  },
+  "PubTables-PMC5144649.pdf": {
+    "url": "https://europepmc.org/articles/PMC5144649?pdf=render",
+    "sha256": "04f3acd722bb6bc30a7cf7b7f33a42a9a45bdffcc6a306f281e7a11e0a5fd43b"
+  },
+  "PubTables-PMC6025854.pdf": {
+    "url": "https://europepmc.org/articles/PMC6025854?pdf=render",
+    "sha256": "43592f2f47312a9854968ea33e17b9e81649b1080174b0696955b7c210637aca"
+  },
+  "PubTables-PMC6170187.pdf": {
+    "url": "https://europepmc.org/articles/PMC6170187?pdf=render",
+    "sha256": "bf27d85a73872706ce8d0c560a7b024c06566a2c14fb8dece87bd8316acd93e9"
+  }
+}

@@ -2,14 +2,17 @@ import { readFileSync } from 'node:fs'
 import { initSync } from './index.mjs'
 const [path,...args] = process.argv.slice(2)
 if (!path || path==='--help') {
-  console.log('Usage: node cli.mjs <path or -> [format] [--json] [--layout auto|tables|columns|raw] [--notes] [--pages 1,3-5]\nUse csv for CSV or TSV input. JSON and page selection are PDF-only.')
+  console.log('Usage: node cli.mjs <path or -> [format] [--document] [--words 256] [--strip-headers] [--json] [--layout auto|tables|columns|raw] [--notes] [--pages 1,3-5]\nUse csv for CSV or TSV input. JSON and page selection are PDF-only.')
   process.exitCode = path ? 0 : 2
 } else {
   try {
-    let format, targetPages, json=false, layout="raw", includeNotes=false
+    let format, targetPages, json=false, layout="raw", includeNotes=false, structured=false, maxWords=256, stripHeaders=false
     while (args.length) {
       const arg = args.shift()
       if (arg==='--json') json=true
+      else if(arg==='--document') structured=true
+      else if(arg==='--words') { maxWords=Number(args.shift()); structured=true }
+      else if(arg==='--strip-headers') { stripHeaders=true; structured=true }
       else if (arg==='--notes') includeNotes=true
       else if (arg==='--layout') {
         layout=args.shift()
@@ -25,7 +28,10 @@ if (!path || path==='--help') {
     const engine = initSync(readFileSync(new URL('./docs/anydoc.wasm', import.meta.url)))
     const hint = format ?? (/\.(csv|tsv)$/i.test(path) ? 'csv' : undefined)
     const data = readFileSync(path === '-' ? 0 : path)
-    if (json) {
+    if(structured){
+      if(json || includeNotes || layout!=='raw') throw Error('Conflicting document options')
+      console.log(JSON.stringify(engine.document(data,hint,{maxWords,stripHeaders})))
+    } else if (json) {
       if(includeNotes) throw Error("Notes require PPTX Markdown")
       if ((hint ?? engine.formatFromBytes(data)) !== 'pdf') throw Error('JSON output requires PDF input')
       console.log(JSON.stringify(engine.pdfPages(data,{targetPages,layout}),null,2))

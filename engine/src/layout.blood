@@ -42,9 +42,20 @@ priv fn layout_guard(n: u64) fails { pdf.Error } {
 priv fn quality(d: [u8], mut out: std.bytes.Bytes) {
     let visible = 0u64
     let unknown = 0u64
-    for i in 0..d.len() {
-        if d[i] > 32 && d[i]&192 != 128 { visible += 1 }
+    let i = 0u64
+    while i < d.len() {
+        if i+16 <= d.len() {
+            let batch = std.simd.u8x16.load_slice(d,i)
+            if std.simd.boolx16.bitmask(std.simd.u8x16.in_range(batch,0,127)) == 65535 {
+                let mask = std.simd.boolx16.bitmask(std.simd.u8x16.in_range(batch,33,127))
+                visible += mask.popcount().to_u64()
+                i += 16
+                continue
+            }
+        }
+        if d[i] > 32 && (d[i]&192) != 128 { visible += 1 }
         if d[i] == 239 && i+2 < d.len() && d[i+1] == 191 && d[i+2] == 189 { unknown += 1 }
+        i += 1
     }
     let score = if visible > 0 { (visible-unknown)*100/visible } else { 0u64 }
     out.push_str(",\"glyphConfidence\":$score,\"replacementCount\":$unknown,\"needsReview\":")

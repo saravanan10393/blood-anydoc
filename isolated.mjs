@@ -2,18 +2,19 @@
 import {Worker} from 'node:worker_threads'
 
 export function convertIsolated(data,{timeoutMs=30000,signal,format,json=false,
-  layout='raw',targetPages='',includeNotes=false}={}) {
+  layout='raw',targetPages='',includeNotes=false,structured=false,maxWords=256,stripHeaders=false}={}) {
   return new Promise((resolve,reject)=>{
     if(!(data instanceof Uint8Array) || !data.length || data.length>32*1024*1024)
       throw RangeError('Expected 1 byte to 32 MiB')
     if(!Number.isInteger(timeoutMs) || timeoutMs<1 || timeoutMs>2147483647)
       throw RangeError('Invalid timeout')
     if(signal?.aborted) throw signal.reason
+    if(structured && (json || targetPages || includeNotes || layout!=='raw')) throw TypeError('Conflicting document options')
     if(json && (includeNotes || (format && format!=='pdf'))) throw TypeError('JSON requires PDF')
     if(!json && targetPages) throw TypeError('targetPages requires JSON')
     const bytes=Uint8Array.from(data)
     const worker=new Worker(new URL('./isolated-worker.mjs',import.meta.url),{
-      workerData:{bytes,format,json,layout,targetPages,includeNotes},
+      workerData:{bytes,format,json,layout,targetPages,includeNotes,structured,maxWords,stripHeaders},
       transferList:[bytes.buffer],execArgv:[],
       resourceLimits:{maxOldGenerationSizeMb:384}
     })
@@ -34,4 +35,26 @@ export function convertIsolated(data,{timeoutMs=30000,signal,format,json=false,
     worker.once('exit',code=>finish(Error('Worker exited before returning a result ('+code+')')))
     worker.once('message',({error,code,value})=>finish(error?Object.assign(Error(error),{code}):null,value))
   })
+}
+
+// Bound in-flight workers and preserve input order. Callers can consume
+// results incrementally without retaining an entire batch of outputs.
+export async function* convertBatch(inputs,{concurrency=2,...options}={}){
+  if(!Number.isInteger(concurrency)||concurrency<1||concurrency>8)
+    throw RangeError('Expected concurrency in 1..8')
+  const pending=[]
+  const local=new AbortController()
+  const signal=options.signal ? AbortSignal.any([options.signal,local.signal]) : local.signal
+  let index=0
+  try {
+    for await (const bytes of inputs){
+      signal.throwIfAborted()
+      const id=index++
+      pending.push(convertIsolated(bytes,{...options,signal}).then(
+        value=>({index:id,value}),error=>({index:id,error})
+      ))
+      if(pending.length===concurrency)yield await pending.shift()
+    }
+    while(pending.length)yield await pending.shift()
+  }finally{local.abort()}
 }

@@ -1,0 +1,10 @@
+from pathlib import Path
+from blood_anydoc import Engine
+e=Engine()
+b=Path('tests/pdf/handmade-mixed.pdf').read_bytes()
+assert 'first page' in e.markdown(b)
+d=e.document(b,max_words=2)
+assert d['totalPages']==2 and d['format']=='pdf'
+assert all(c['words'] <= 2 for c in d['pages'][0]['chunks'])
+assert e.document(b'a,b\n1,2','csv')['pages'][0]['chunks'][0]['type']=='table'
+print('Python Wasm adapter passed')

@@ -32,14 +32,25 @@ priv fn hex_span(d: [u8], mut p: u64, end: u64) -> [u8] {
 priv fn read_code(d: [u8], mut p: u64, end: u64, width: u64) -> u32 fails { Error } {
     let digits = hex_span(d,mut p,end)
     // Some simple font maps zero-extend one-byte codes to four hex digits.
-    if width == 1 && digits.len() == 4 && digits[0] == '0' && digits[1] == '0' {
-        return hex_word(digits[2..])?
+    if width == 1 && digits.len() == 4 {
+        // Some fonts also declare an unused private-use plane. Keep it
+        // distinct from byte keys so these entries can never shadow ASCII.
+        return hex_word(digits)?
     }
     if digits.len() != 2*width { fail .Unsupported { what: "CMap code width" } }
     hex_word(digits)?
 }
 
 priv fn destination(d: [u8], delta: u32) -> str fails { Error } {
+    if d.len() <= 256 && std.bytes.find_byte(d,0,d.len(),32) < d.len() {
+        let cleaned = std.bytes.Bytes.new()
+        for c in d { if c > 32 { cleaned.push_byte(c) } }
+        return utf16_value(cleaned,delta)?
+    }
+    utf16_value(d,delta)?
+}
+
+priv fn utf16_value(d: [u8], delta: u32) -> str fails { Error } {
     if d.len() == 0 || d.len() > 256 || d.len()%4 != 0 {
         fail .Unsupported { what: "CMap UTF-16" }
     }
@@ -98,7 +109,7 @@ priv fn parse_map(d: [u8], offset: u64, width: u64, mut budget: u64) -> FontMap 
         }
         p = end+terminator.len()
     }
-    if chars.len() == 0 && !(width == 2 && std.bytes.find(d,0,d.len(),"begincodespacerange") < d.len()) {
+    if chars.len() == 0 && std.bytes.find(d,0,d.len(),"begincodespacerange") == d.len() {
         fail .Unsupported { what: "empty CMap" }
     }
     FontMap { offset, width, chars: move chars }

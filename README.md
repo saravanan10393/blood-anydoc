@@ -4,9 +4,17 @@
 
 Release candidate for a document-to-Markdown port of [Firecrawl AnyDoc](https://github.com/firecrawl/anydoc), following [BloodPDF](https://github.com/ilyasakin/bloodpdf)'s zero-import Wasm approach. The entire conversion engine and its ZIP, XML, CSV, and PDF dependencies are Blood. There is no Rust fallback. JavaScript handles file access, the Wasm ABI, UI and measurement. The Rust Wasm package is used only by tests and benchmarks.
 
-**Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. No general document model, asset extraction, OCR, encrypted document support, or Python/native SDK is included. This is an independent port.
+**Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. The structured API includes retrieval chunks, PDF geometry, JPEG references and a Python binding. OCR and encrypted PDF support are excluded. This is an independent port.
 
 See [release checks and known gaps](evaluation/RELEASE.md) before deploying. The [developer guide](DEVELOPERS.md#layout-and-quality) covers table and column modes, glyph confidence, chart data, speaker notes, worker deadlines and memory limits.
+
+## Structured extraction
+
+Use [document and batch APIs](DEVELOPERS.md#structured-documents) to build a searchable index. The [large corpus benchmark](evaluation/large/README.md) compares Blood and LiteParse with OCR disabled on over 10,000 source PDFs. Inspect the limitations before deploying.
+
+```sh
+node cli.mjs tests/pdf/text.pdf --document --words 128
+```
 
 ## PDF pages and reading accuracy
 

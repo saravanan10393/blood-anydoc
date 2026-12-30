@@ -309,6 +309,8 @@ priv const TEXT_RESOURCE_KEY_BYTES_LIMIT: str = "text resource dictionary key by
 priv struct TextResources {
     priv locate: bool = false,
     priv positions_left: u64 = 100000,
+    priv rectangles_left: u64 = 32768,
+    priv images_left: u64 = 8192,
     priv spatial: SpatialPage = SpatialPage {},
     priv maps: Vec<FontMap> = [],
     priv map_budget: u64 = 16777216,
@@ -395,10 +397,15 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         if res.maps.len() >= 128 { fail .LimitExceeded { what: "CMap count" } }
         let raw = data[data_start..data_start+data_len]
         let decoded = decode_stream_with_dict(data,doc.arena,doc.objstm_pool.view_of(),dict,raw,262144)?
+        // Account for empty or repeated maps as well as expanded entries.
+        if res.map_budget < 64+decoded.len() { fail .LimitExceeded { what: "font map input" } }
+        res.map_budget -= 64+decoded.len()
         let parsed = parse_map(decoded,data_start,width,mut res.map_budget)?
-        res.maps.push(move parsed)
-        res.active = res.maps.len()
-        return
+        if parsed.chars.len() > 0 || width == 2 {
+            res.maps.push(move parsed)
+            res.active = res.maps.len()
+            return
+        }
     }
     // Without a Unicode map, preserve surrounding text and emit a single
     // replacement per unknown CID. Identity-H always uses two-byte codes.
@@ -414,16 +421,16 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         res.active = 4294967292
         return
     }
-    if enc is .Some(id) && text_entry(data,mut doc,mut res,id,"BaseEncoding")? is .Some(base)
-        && (obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),base,"WinAnsiEncoding") ||
-            obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),base,"MacRomanEncoding")) {
-        let mac = obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),base,"MacRomanEncoding")
+    if enc is .Some(id) && arena_get(doc.arena,id) is .Dict { .. } {
+        let base = text_entry(data,mut doc,mut res,id,"BaseEncoding")?
+        let mac = base is .Some(m) && obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),m,"MacRomanEncoding")
+        let win = base is .Some(w) && obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),w,"WinAnsiEncoding")
         let .Some(diff) = text_entry(data,mut doc,mut res,id,"Differences")? else {
-            res.active = if mac { 4294967292u64 } else { 4294967294u64 }
+            res.active = if mac { 4294967292u64 } else if win { 4294967294u64 } else { 4294967295u64 }
             return
         }
         // Separate encoding dictionaries from stream offsets in the map cache.
-        let offset = 4294967296u64 + id.idx.to_u64()
+        let offset = 4294967296u64 + font.idx.to_u64()
         for i in 0..res.maps.len() {
             if res.maps[i].offset == offset { res.active = i+1; return }
         }
@@ -432,6 +439,8 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         let chars = Map.new<u32,str>()
         for c in 0u32..256u32 {
             let value = std.bytes.Bytes.new()
+            // Retain only common printable ASCII for an unspecified base.
+            if !win && !mac && (c < 32 || c > 126) { continue }
             scalar(mut value,if mac { mac_roman(c) } else { western(c) })
             chars.insert(c,std.text.from_utf8_lossy(value))
         }
@@ -584,7 +593,14 @@ priv fn extract_page_text(
     max_out: u64,
 ) fails { Error } {
     check_out_budget(out.len(), 0, max_out)?
-    if res.locate && res.form_depth == 0 { rules(stream,mut res.spatial) catch { _ => res.spatial.truncated = true } }
+    if res.locate && res.form_depth == 0 {
+        let before = res.spatial.rectangles.len()
+        if res.rectangles_left < 2048 { res.spatial.truncated = true }
+        else {
+            rules(stream,mut res.spatial) catch { _ => res.spatial.truncated = true }
+            res.rectangles_left -= res.spatial.rectangles.len()-before
+        }
+    }
     ops.clear(); tj.clear()
     let lex = Lexer.new(0, stream.len())
     let resource_name: Option<(u64, u64)> = .None
@@ -843,6 +859,14 @@ priv fn emit_str_slice(res: TextResources, stream: [u8], kind: StrKind, start: u
     if res.active == 0 { emit_raw(stream,kind,start,end,mut out,max_out)?; return }
     let bytes = std.bytes.Bytes.new()
     emit_raw(stream,kind,start,end,mut bytes,max_out)?
+    // Document mode preserves surrounding runs when a CID is truncated.
+    // Raw extraction remains strict for callers validating the source.
+    if res.locate && bytes.len()%2 != 0 &&
+        (res.active == 4294967293 || (res.active < 4294967292 && res.maps[res.active-1].width == 2)) {
+        check_out_budget(out.len(),3,max_out)?
+        scalar(mut out,65533)
+        return
+    }
     if res.active == 4294967293 {
         if bytes.len()%2 != 0 { fail .Unsupported { what: "partial CID" } }
         check_out_budget(out.len(),3*(bytes.len()/2),max_out)?
@@ -1047,11 +1071,12 @@ priv fn show_form(data: [u8], mut doc: Doc, mut res: TextResources, name: [u8], 
     let .Stream { dict,data_src: .Main,data_start,data_len } = arena_get(doc.arena,id) else { return }
     let .Some(kind) = text_entry(data,mut doc,mut res,dict,"Subtype")? else { return }
     if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Form") {
-        if res.locate && res.spatial.jpeg.len() < 1024 &&
+        if res.locate && res.images_left > 0 && res.spatial.jpeg.len() < 1024 &&
            obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Image") &&
            text_entry(data,mut doc,mut res,dict,"Filter")? is .Some(filter) &&
            obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),filter,"DCTDecode") &&
            data_len >= 4 && data[data_start] == 255 && data[data_start+1] == 216 {
+            res.images_left -= 1
             res.spatial.jpeg.push((data_start,data_len))
         }
         return

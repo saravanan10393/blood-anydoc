@@ -2,14 +2,40 @@
   "devDependencies": {
     "@firecrawl/anydoc-wasm": "^0.2.5"
   },
-  "private": true,
   "scripts": {
     "test": "node tests/test.mjs && node tests/pages.mjs && node tests/isolated.mjs && node tests/studio.mjs",
     "bench": "node tests/compare.mjs tests --bench",
     "compare": "node tests/compare.mjs",
     "build": "./build.sh",
     "site": "node bundle.mjs",
-    "compare:pdf": "node tests/liteparse.mjs"
+    "compare:pdf": "node tests/liteparse.mjs",
+    "stress": "node tests/mutations.mjs"
   },
-  "name": "blood-anydoc"
+  "name": "blood-anydoc",
+  "version": "0.2.0-rc.1",
+  "description": "Zero-import document extraction and retrieval chunks in Blood WebAssembly",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./isolated": "./isolated.mjs",
+    "./anydoc.wasm": "./docs/anydoc.wasm"
+  },
+  "files": [
+    "index.mjs",
+    "isolated.mjs",
+    "isolated-worker.mjs",
+    "docs/anydoc.wasm",
+    "cli.mjs",
+    "vendor/LICENSE",
+    "DEVELOPERS.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/saravanan10393/blood-anydoc.git"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

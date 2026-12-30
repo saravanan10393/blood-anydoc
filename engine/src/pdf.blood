@@ -61,7 +61,7 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, options: u64, mut
                 fail pdf.Error.LimitExceeded { what: "PDF JSON length" }
             }
             std.json.push_str(mut out,page)
-            if mode != 0 { render_page(cleaned(page,header,footer),mode,true,mut chunks,mut out)? }
+            if mode != 0 { render_page(visual_arabic(cleaned(page,header,footer)),mode,true,mut chunks,mut out)? }
             if options > 0 { geometry(spatial[i],mut out)? }
             if page.is_empty() { out.push_str(",\"hasText\":false}") }
             else { out.push_str(",\"hasText\":true}") }
@@ -70,7 +70,7 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, options: u64, mut
         } else {
             recovered = true
             if mode == 0 { paragraph(mut out,page,0,false) }
-            else { render_page(page,mode,false,mut chunks,mut out)? }
+            else { render_page(visual_arabic(page),mode,false,mut chunks,mut out)? }
         }
     }
     if json {

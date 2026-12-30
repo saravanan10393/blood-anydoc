@@ -50,6 +50,57 @@ console.log(report.pages.filter(page => !page.hasText).map(page => page.pageNum)
 - `hasText` reports whether any non-whitespace text was extracted. A blank page, scanned image or unsupported content can all have no text. This flag cannot determine which pages need OCR. The JSON method keeps empty pages even when the whole PDF lacks text.
 - In the CLI, `--pages` implies `--json`. In the studio, open **Mixed PDF** or choose a PDF, select **Page JSON**, enter a page range and click **Extract**. Copy or download the JSON, or switch back to the full Markdown view.
 
+## Structured documents
+
+```js
+import {initSync} from './index.mjs'
+import {readFileSync} from 'node:fs'
+const engine = initSync(readFileSync('docs/anydoc.wasm'))
+const doc = engine.document(readFileSync('report.pdf'), 'pdf', {
+  maxWords: 256, stripHeaders: true
+})
+for (const page of doc.pages) {
+  for (const chunk of page.chunks) {
+    console.log(chunk.id, chunk.pageNum, chunk.heading, chunk.text)
+  }
+}
+```
+
+The analyzer returns schema version 1, format, byte count, totalPages and pages. All readers share the page, Markdown and chunk fields. Formats without a physical page model return a single logical page. Supply the CSV hint for delimited data. Use `node cli.mjs report.pdf --document --words 256 --strip-headers` for JSON.
+
+Chunk boundaries follow paragraph breaks, Markdown headings, tables, standalone dollar-delimited equations and a whitespace **word** budget from 1 to 8,192. This is a deterministic structural splitter. It has no embeddings or model-specific tokenizer. Headings and tables remain intact even above budget and carry `oversize`. Chunk IDs include page, FNV content fingerprint and ordinal. Pair `contentId` with your own document identity when indexing. Fingerprints can collide and identical content repeats IDs. Use the ordinal to distinguish duplicate occurrences. If a page begins with the previous page's last table header, `continuationOf` points to its chunk. Check that link against the source before joining rows. Repeated first and last lines matching the first page on at least two thirds of three or more pages can be removed. Raw page text remains available.
+
+PDF pages also include the following fields.
+
+- `runs` contains local text positions, estimated half-em widths and a first-strong-character direction hint. Dimensions are in unrotated content coordinates. Graphics transforms, font metrics, rotated text and forms can make boxes unsuitable for exact highlighting. Presentation-form Arabic lines are normalized in layout output. Mixed-direction text still requires review.
+- `alignedTables` holds groups of run indices for three or more equal-width rows sharing horizontal anchors. `ruledCells` records adjacent stroked rectangles and the run indices inside each. These are candidates, not a complete ruled-line detector. `tables` uses the separate whitespace-based table recognizer. `geometryTruncated` warns when a geometry budget is reached.
+- `images` lists offsets and lengths of referenced, directly encoded JPEG streams. Obtain bytes with `bytes.slice(offset,offset+length)`. These are untrusted compressed objects. Inline images, vector figures, masks and other codecs are outside this API.
+- Document-level `metadata` includes decodable PDF title and author strings. Unsupported values may be empty. Glyph confidence does not assess cell assignment, reading order or recognition of formulas.
+
+## Batch and language adapters
+
+```js
+import {convertBatch} from './isolated.mjs'
+for await (const item of convertBatch(inputs, {concurrency:2, structured:true, maxWords:128})) {
+  if (item.error) console.warn(item.index, item.error.code)
+  else await save(item.value)
+}
+```
+
+The ordered batch adapter accepts sync or async iterables and runs 1–8 workers. Set `structured:true` on `convertIsolated` for the same document API. Errors include `UNSUPPORTED_FORMAT`, `INVALID_OR_LIMIT`, `PDF_READ_ERROR` for detailed layout failures and `TIMEOUT` for worker deadlines. `engine.pages(bytes,{batchSize:8})` yields selected PDF pages in batches, reparsing the original buffer for each range. This bounds the returned result per batch and increases CPU cost. It still requires complete input bytes.
+
+For Python, install `wasmtime==36.0.0` and put the checkout's bindings directory on PYTHONPATH. The adapter passes bytes directly to the same compiled Blood module.
+
+```python
+from blood_anydoc import Engine
+from pathlib import Path
+engine = Engine()
+report = engine.document(Path("report.pdf").read_bytes(), max_words=128)
+print(report["pages"][0]["chunks"])
+```
+
+Run `npm pack` for the versioned Node/browser package. Install the local tarball, import `initSync` from `blood-anydoc`, and resolve `blood-anydoc/anydoc.wasm` through your bundler. To host the browser module yourself, serve the matching docs/index.mjs and docs/anydoc.wasm together with immutable versioned URLs and appropriate CORS headers. For a GitHub CDN use `https://cdn.jsdelivr.net/gh/saravanan10393/blood-anydoc@COMMIT/docs/index.mjs` and the matching Wasm URL, replacing COMMIT with the same audited revision in both. No npm registry publication is implied.
+
 ## Layout and quality
 
 The library defaults to `layout: 'raw'`. Choose `auto` in the API or CLI for page-level diagnostics, Markdown and table arrays. The studio starts in auto mode. These options are PDF-only.

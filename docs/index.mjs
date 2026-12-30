@@ -29,7 +29,8 @@ export function initSync(bytes) {
       const result = buffer(size,q => {
         const len = write(q,size)
         if (len === -3) throw RangeError('Invalid PDF page selection')
-        if (len < 0) throw Error(len === -1 ? 'Unsupported format' : 'Invalid document or size limit')
+        if(len<0)throw Object.assign(Error(len===-1?'Unsupported format':'Invalid document or size limit'),
+          {code:len===-1?'UNSUPPORTED_FORMAT':'INVALID_OR_LIMIT',status:len})
         return len > size ? len : decoder.decode(new Uint8Array(e.memory.buffer,q,len))
       })
       if (typeof result === 'string') return result
@@ -37,7 +38,16 @@ export function initSync(bytes) {
       size = result
     }
   }
-  return {
+  const api = {
+    *pages(data,{layout='raw',batchSize=8}={}){
+      if(!Number.isInteger(batchSize)||batchSize<1||batchSize>256) throw RangeError('Invalid page batch size')
+      const first=api.pdfPages(data,{layout,targetPages:'1'})
+      yield* first.pages
+      for(let i=2;i<=first.totalPages;i+=batchSize){
+        const targetPages=i+'-'+Math.min(first.totalPages,i+batchSize-1)
+        yield* api.pdfPages(data,{layout,targetPages}).pages
+      }
+    },
     document: (data,format,{maxWords=256,stripHeaders=false}={}) => input(data,(p,n) => {
       const id = formats.indexOf(format)
       if(id<0) throw TypeError('Unsupported format')
@@ -72,4 +82,5 @@ export function initSync(bytes) {
       return result
     })
   }
+  return api
 }
