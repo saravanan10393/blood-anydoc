@@ -1,0 +1,4 @@
+Workspace {
+    members: ["engine", "vendor/zip", "vendor/pdf", "vendor/xml", "vendor/csv"]
+    toolchain: "0.0.27"
+}

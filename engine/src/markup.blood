@@ -1,0 +1,242 @@
+namespace anydoc
+
+priv fn attr(t: xml.Token, b: [u8], key: str) -> str {
+    if t.attr(b,key) is .Some(a) { return a.value(b) }
+    ""
+}
+
+priv fn number(s: str) -> u64 {
+    std.num.parse_u64(s) catch { _ => 0 }
+}
+
+priv fn paragraph(mut out: std.bytes.Bytes, text: str, level: u64, bullet: bool) {
+    let value = text.trim()
+    if value.is_empty() { return }
+    if out.len() > 0 { out.push_byte(10) }
+    if level > 0 && level <= 6 {
+        for _i in 0..level { out.push_byte('#') }
+        out.push_byte(' ')
+    } else if bullet { out.push_str("- ") }
+    out.push_str(value)
+    out.push_byte(10)
+}
+
+priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes) -> bool fails { xml.Error } {
+    let scanr = xml.Scanner.new()
+    scanr.push(data)
+    scanr.finish()
+    let text = ""
+    let level = 0u64
+    let title = false
+    let list = 0u64
+    let bullet = false
+    let bold = false
+    let italic = false
+    let capture = false
+    let in_cell = false
+    let row = false
+    let col = 0u64
+    let first = true
+    let row_start = 0u64
+    let width = 0u64
+    let copies = 1u64
+    let header = true
+    let cell_type = ""
+    let repeat = 1u64
+    let html = k == 9
+    let odf = k >= 6 && k <= 8
+    let depth = 0u64
+    let in_body = false
+    let total = 0u64
+    loop {
+        if out.len() > 64000000 || text.len() > 16777216 { return false }
+        let .Token { token } = scanr.next()? else { break }
+        let b = scanr.buffer()
+        if token.kind is .Text | .Cdata {
+            if capture || (html && in_body) {
+                let s = xml.decode(token.content(b))
+                if bold { text.push("**") }
+                if italic { text.push("*") }
+                text.push(s)
+                if italic { text.push("*") }
+                if bold { text.push("**") }
+            }
+            continue
+        }
+        if !(token.kind is .StartTag | .EndTag | .EmptyTag) { continue }
+        let tag = std.text.from_utf8_lossy(token.local(b))
+        let start = !(token.kind is .EndTag)
+        let end = !(token.kind is .StartTag)
+        let heading = html && tag.len() == 2 && tag.byte(0) == 'h' && tag.byte(1) >= '1' && tag.byte(1) <= '6'
+        let p = tag == "p" || heading || (html && tag == "li") || (odf && tag == "h")
+        let tr = tag == "tr" || tag == "table-row" || (k == 5 && tag == "row")
+        let td = tag == "tc" || tag == "td" || tag == "th" || tag == "table-cell" || tag == "covered-table-cell" || (k == 5 && tag == "c")
+        if start {
+            depth += 1
+            if depth > 512 { return false }
+            if tag == "body" { in_body = true }
+            if tag == "sp" { title = false }
+            if tag == "ph" {
+                let ty = attr(token,b,"type")
+                title = ty == "title" || ty == "ctrTitle"
+            }
+            if tag == "list" || tag == "ul" || tag == "ol" { list += 1 }
+            if tag == "tbl" || tag == "table" || tag == "sheetData" {
+                first = true
+                if k == 8 { paragraph(mut out,attr(token,b,"name"),2,false) }
+            }
+            if tr {
+                if first && out.len() > 0 { out.push_byte(10) }
+                copies = number(attr(token,b,"number-rows-repeated"))
+                if copies > 1048576 { return false }
+                if copies == 0 { copies = 1 }
+                row_start = out.len()
+                header = true
+                row = true
+                col = 0
+                out.push_byte('|')
+            }
+            if td && row {
+                in_cell = true
+                if tag == "covered-table-cell" || number(attr(token,b,"number-columns-spanned")) > 1 { header = false }
+                text = ""
+                cell_type = attr(token,b,"t")
+                repeat = number(attr(token,b,"number-columns-repeated"))
+                if repeat == 0 { repeat = 1 }
+                if repeat > 16384 || col+repeat > 16384 ||
+                    number(attr(token,b,"number-columns-spanned")) > 16384 ||
+                    number(attr(token,b,"number-rows-spanned")) > 1048576 ||
+                    number(attr(token,b,"gridSpan")) > 16384 ||
+                    number(attr(token,b,"rowSpan")) > 1048576 { return false }
+                if k == 5 {
+                    let addr = attr(token,b,"r")
+                    let x = 0u64
+                    for i in 0..addr.len() {
+                        let c = addr.byte(i)
+                        if c < 'A' || c > 'Z' { break }
+                        x = 26*x + c.to_u64()-64
+                        if x > 16384 { return false }
+                    }
+                    if col+1 < x { header = false }
+                    while col+1 < x {
+                        out.push_str("  |")
+                        col += 1
+                    }
+                }
+            }
+            if p {
+                if !in_cell { text = "" }
+                else if !text.is_empty() { text.push(" ") }
+                level = if title { 2u64 } else { 0u64 }
+                if heading { level = tag.byte(1).to_u64()-48 }
+                if odf { capture = true; level = number(attr(token,b,"outline-level")) }
+                bullet = list > 0
+            }
+            if tag == "pStyle" {
+                let style = attr(token,b,"val")
+                if style.starts_with("Heading") && style.len() == 8 && style.byte(7) >= 49 && style.byte(7) <= 54 { level = style.byte(7).to_u64()-48 }
+                if style == "Title" { level = 1 }
+                if k == 3 {
+                    for j in 0..(strings.len()/2) {
+                        if strings[j*2] == style { level = number(strings[j*2+1]) % 10 + 1; break }
+                    }
+                }
+            }
+            if tag == "outlineLvl" { level = number(attr(token,b,"val")) % 10 + 1 }
+            if tag == "numPr" || tag == "buChar" { bullet = true }
+            if tag == "t" || (k == 5 && tag == "v") { capture = true }
+            if tag == "b" && !html { bold = attr(token,b,"val") != "0" }
+            if tag == "i" && !html { italic = attr(token,b,"val") != "0" }
+            if tag == "rStyle" && k == 3 {
+                let style = attr(token,b,"val")
+                if style == "Bold" || style == "Strong" { bold = true }
+                if style == "Italic" || style == "Emphasis" { italic = true }
+            }
+            if tag == "rPr" && k == 4 {
+                bold = attr(token,b,"b") == "1"
+                italic = attr(token,b,"i") == "1"
+            }
+            if tag == "tab" || tag == "s" && odf { text.push(" ") }
+            if tag == "br" || tag == "line-break" { text.push("  \n") }
+        }
+        if html && in_body {
+            if tag == "strong" || tag == "b" { text.push("**") }
+            if tag == "em" || tag == "i" { text.push("*") }
+            if tag == "code" { text.push("\u{60}") }
+        }
+        if end {
+            if depth == 0 { return false }
+            depth -= 1
+            if tag == "body" { in_body = false }
+            if tag == "r" { bold = false; italic = false }
+            if tag == "list" || tag == "ul" || tag == "ol" { if list > 0 { list -= 1 } }
+            if tag == "t" || (k == 5 && tag == "v") || (odf && p) { capture = false }
+            if tag == "si" && k == 5 {
+                if strings.len() >= 500000 { return false }
+                strings.push(move text)
+                text = ""
+            }
+            if p && !in_cell {
+                paragraph(mut out,text,level,bullet)
+                text = ""
+            }
+            if td && in_cell {
+                if cell_type == "s" && k == 5 {
+                    let idx = number(text)
+                    if idx < strings.len() { text = strings[idx].clone() }
+                }
+                if cell_type == "b" && k == 5 { text = if text == "1" { "TRUE" } else { "FALSE" } }
+                total += repeat * (text.len()+4)
+                if total > 64000000 { return false }
+                for _i in 0..repeat { cell(mut out,text) }
+                col += repeat
+                text = ""
+                in_cell = false
+            }
+            if tr && row {
+                if first { width = col }
+                while col < width { out.push_str("  |"); col += 1 }
+                out.push_byte(10)
+                let extra = Vec.new<u8>()
+                if copies > 1 {
+                    if (out.len()-row_start)*copies > 64000000 { return false }
+                    extra.push_bytes(out.view_of()[row_start..])
+                }
+                if first {
+                    if !header {
+                        let saved = Vec.new<u8>()
+                        saved.push_bytes(out.view_of()[row_start..])
+                        out.resize(row_start,0)
+                        out.push_byte('|')
+                        for _i in 0..col { out.push_str("  |") }
+                        out.push_byte(10)
+                        rule(mut out,col)
+                        out.push_bytes(saved)
+                    } else { rule(mut out,col) }
+                    first = false
+                }
+                if copies > 1 {
+                    if out.len()+extra.len()*(copies-1) > 64000000 { return false }
+                    for _i in 1..copies { out.push_bytes(extra) }
+                }
+                row = false
+            }
+        }
+    }
+    depth == 0
+}
+
+priv fn office(data: [u8], k: i32, mut out: std.bytes.Bytes) -> bool fails { zip.Error, xml.Error } {
+    let opts = limits()
+    let z = zip.Archive.from_bytes_with(data,opts)?
+    let strings = Vec.new<str>()
+
+    if k >= 6 && k <= 8 { return scan(z.bytes("content.xml",opts)?,k,mut strings,mut out)? }
+    if k == 3 && z.find("word/styles.xml") is .Some(_) {
+        outlines(z.bytes("word/styles.xml",opts)?,mut strings)?
+    }
+    if k == 5 && z.find("xl/sharedStrings.xml") is .Some(_) {
+        if !scan(z.bytes("xl/sharedStrings.xml",opts)?,k,mut strings,mut out)? { return false }
+    }
+    read_parts(z,k,mut strings,mut out)?
+}

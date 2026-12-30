@@ -1,0 +1,173 @@
+namespace anydoc
+
+priv fn word(d: [u8], p: u64) -> u64 {
+    if p+2 > d.len() { return 0 }
+    std.bytes.load_u16_le(d,p).to_u64()
+}
+
+priv fn longword(d: [u8], p: u64) -> u64 {
+    if p+4 > d.len() { return 0 }
+    std.bytes.load_u32_le(d,p).to_u64()
+}
+
+// Compound File Binary sector chains. Stop on invalid addresses, cycles,
+// or declared lengths larger than the underlying file.
+priv fn chain(data: [u8], fat: [u8], start: u64, size: u64, sector: u64, base: u64) -> Vec<u8> {
+    let id = start
+    let result = Vec.new<u8>()
+    if size > data.len() { return [] }
+    while id < 4294967290 && result.len() < size {
+        let offset = base+id*sector
+        if offset+sector > data.len() || id*4+4 > fat.len() { return [] }
+        let left = size-result.len()
+        let take = if sector < left { sector } else { left }
+        result.push_bytes(data[offset..offset+take])
+        id = longword(fat,id*4)
+    }
+    if id != 4294967294 { return [] }
+    result
+}
+
+priv struct Ole {
+    sector: u64
+    fat: Vec<u8>
+    dir: Vec<u8>
+}
+
+priv fn open_ole(d: [u8]) -> Ole {
+    let file = Ole { sector: 512, fat: [], dir: [] }
+    if d.len() < 512 || longword(d,0) != 3759263696 || longword(d,4) != 3776623009 { return file }
+    if word(d,30) == 12 { file.sector = 4096 }
+    else if word(d,30) != 9 { return file }
+    let n = longword(d,44)
+    if n > 109 { return file }
+    for i in 0..n {
+        let p = (longword(d,76+4*i)+1)*file.sector
+        if p+file.sector > d.len() { return file }
+        file.fat.push_bytes(d[p..p+file.sector])
+    }
+    file.dir = chain(d,file.fat,longword(d,48),d.len(),file.sector,file.sector)
+    file
+}
+
+priv fn entry(dir: [u8], name: str) -> u64 {
+    for i in 0..(dir.len()/128) {
+        let p = i*128
+        if dir[p+66] != 2 || word(dir,p+64) != 2*name.len()+2 { continue }
+        let ok = true
+        for j in 0..name.len() {
+            if word(dir,p+2*j) != name.byte(j).to_u64() { ok = false; break }
+        }
+        if ok { return p }
+    }
+    dir.len()
+}
+
+priv fn ole_kind(f: Ole) -> i32 {
+    if entry(f.dir,"WordDocument") < f.dir.len() { return 11 }
+    if entry(f.dir,"PowerPoint Document") < f.dir.len() { return 12 }
+    if entry(f.dir,"Workbook") < f.dir.len() { return 13 }
+    0
+}
+
+priv fn stream(d: [u8], f: Ole, name: str) -> Vec<u8> {
+    let p = entry(f.dir,name)
+    if p == f.dir.len() { return [] }
+    let id = longword(f.dir,p+116)
+    let size = longword(f.dir,p+120)
+    if size >= 4096 { return chain(d,f.fat,id,size,f.sector,f.sector) }
+    let pool = chain(d,f.fat,longword(f.dir,116),longword(f.dir,120),f.sector,f.sector)
+    let mini = chain(d,f.fat,longword(d,60),longword(d,64)*f.sector,f.sector,f.sector)
+    chain(pool,mini,id,size,64,0)
+}
+
+priv fn plain(d: [u8], wide: bool, russian: bool) -> str {
+    let buf = std.bytes.Bytes.new()
+    let step = if wide { 2u64 } else { 1u64 }
+    for i in 0..(d.len()/step) {
+        let c = if wide { word(d,2*i).to_u32() } else { d[i].to_u32() }
+        if c == 13 || c == 11 || c == 7 { buf.push_byte(10) }
+        else if c >= 32 {
+            if !wide && russian && c >= 192 { scalar(mut buf,1040+c-192) }
+            else if !wide { scalar(mut buf,western(c)) }
+            else { scalar(mut buf,c) }
+        }
+    }
+    std.text.from_utf8_lossy(buf)
+}
+
+priv fn doc_text(doc: [u8], tab: [u8], mut out: std.bytes.Bytes) -> bool {
+    if word(doc,0) != 42476 || (word(doc,10) & 256) != 0 { return false }
+    let count = longword(doc,76)
+    let p = longword(doc,418)
+    let text = ""
+    let russian = word(doc,6) == 1049
+    if longword(doc,422) == 0 {
+        let pos = longword(doc,24)
+        if pos+count > doc.len() { return false }
+        text = plain(doc[pos..pos+count],false,russian)
+    } else {
+        while p < tab.len() && tab[p] == 1 { p += 3+word(tab,p+1) }
+        if p+5 > tab.len() || tab[p] != 2 { return false }
+        let size = longword(tab,p+1)
+        p += 5
+        if size < 4 || p+size > tab.len() { return false }
+        let pieces = (size-4)/12
+        let done = 0u64
+        for j in 0..pieces {
+            let a = longword(tab,p+j*4)
+            let b = longword(tab,p+j*4+4)
+            if a >= count { break }
+            if b < a || a != done { return false }
+            done = b
+            let raw = longword(tab,p+4*(pieces+1)+8*j+2)
+            let wide = (raw & 1073741824) == 0
+            let pos = if wide { raw } else { (raw & 1073741823)/2 }
+            let n = if b > count { count-a } else { b-a }
+            let end = pos + if wide { 2*n } else { n }
+            if end > doc.len() || text.len()+n*3 > 32000000 { return false }
+            text.push(plain(doc[pos..end],wide,russian))
+        }
+    }
+    for line in text.lines() { paragraph(mut out,line,0,false) }
+    out.len() > 0
+}
+
+priv fn ppt_text(d: [u8], mut out: std.bytes.Bytes) -> bool {
+    let p = 0u64
+    let ends: [u64; 128] = [0u64; 128]
+    let depth = 0u64
+    while p+8 <= d.len() {
+        while depth > 0 && p >= ends[depth-1] { depth -= 1 }
+        let container = (d[p] & 15) == 15
+        let ty = word(d,p+2)
+        let n = longword(d,p+4)
+        p += 8
+        if p+n > d.len() { break }
+        if container {
+            if depth >= 128 { return false }
+            if ty == 1016 { p += n; continue }
+            ends[depth] = p+n
+            depth += 1
+            continue
+        }
+        if ty == 4000 || ty == 4008 {
+            paragraph(mut out,plain(d[p..p+n],ty == 4000,false),0,false)
+            if out.len() > 64000000 { return false }
+        }
+        p += n
+    }
+    out.len() > 0
+}
+
+priv fn legacy(d: [u8], k: i32, mut out: std.bytes.Bytes) -> bool {
+    let f = open_ole(d)
+    if k == 11 {
+        let doc = stream(d,f,"WordDocument")
+        let name = if (word(doc,10) & 512) != 0 { "1Table" } else { "0Table" }
+        return doc_text(doc,stream(d,f,name),mut out)
+    }
+    if k == 12 { return ppt_text(stream(d,f,"PowerPoint Document"),mut out) }
+    if k == 13 { let strings = Vec.new<str>(); return biff(stream(d,f,"Workbook"),false,mut strings,mut out) && out.len() > 0 }
+    false
+}

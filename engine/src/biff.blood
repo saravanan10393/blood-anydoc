@@ -1,0 +1,159 @@
+namespace anydoc
+
+priv fn rk(bits: u64) -> str {
+    let v = if (bits & 2) != 0 {
+        if bits >= 2147483648 { (bits/4).to_f64()-1073741824.0 } else { (bits/4).to_f64() }
+    } else { std.f64.from_bits((bits & 4294967292) << 32) }
+    if (bits & 1) != 0 { v = v/100.0 }
+    "$v"
+}
+
+priv fn xlstr(b: [u8], p: u64) -> str {
+    let end = p+4+2*longword(b,p)
+    if end > b.len() { return "" }
+    plain(b[p+4..end],true,false)
+}
+
+priv fn varint(b: [u8], mut pos: u64) -> u64 {
+    let n = 0u64
+    for j in 0u64..4 {
+        if pos >= b.len() { return 4294967295 }
+        let c = b[pos]
+        pos += 1
+        n |= (c.to_u64() & 127) << (7*j)
+        if c < 128 { return n }
+    }
+    4294967295
+}
+
+priv fn shared_table(d: [u8], mut strings: Vec<str>) -> bool {
+    let i = 8u64
+    while i+3 <= d.len() {
+        let n = word(d,i)
+        let flags = d[i+2]
+        i += 3
+        let extra = 0u64
+        if (flags & 8) != 0 { extra += 4*word(d,i); i += 2 }
+        if (flags & 4) != 0 { extra += longword(d,i); i += 4 }
+        let wide = (flags & 1) != 0
+        let end = i+if wide { 2*n } else { n }
+        if end+extra > d.len() { return false }
+        strings.push(plain(d[i..end],wide,false))
+        i = end+extra
+    }
+    true
+}
+
+priv fn biff(d: [u8], modern: bool, mut strings: Vec<str>, mut out: std.bytes.Bytes) -> bool {
+    let pos = 0u64
+    let row = 0u64
+    let pending = 0u64
+    let col = 0u64
+    let first = true
+    let hidden = false
+    let excluded = std.bytes.Bytes.zeroed(16384)
+    while pos < d.len() {
+        let id = 0u64
+        let len = 0u64
+        if modern {
+            id = varint(d,mut pos)
+            len = varint(d,mut pos)
+        } else {
+            if pos+4 > d.len() { break }
+            id = word(d,pos)
+            len = word(d,pos+2)
+            pos += 4
+        }
+        if pos+len > d.len() || strings.len() > 500000 || out.len() > 64000000 { return false }
+        let b = d[pos..pos+len]
+        pos += len
+        if modern && id == 19 { strings.push(xlstr(b,1)); continue }
+        if !modern && id == 252 {
+            if !shared_table(b,mut strings) { return false }
+            continue
+        }
+        if !modern && id == 47 { return false }
+        if modern && id == 0 {
+            pending = longword(b,0)
+            hidden = len > 11 && (b[11] & 16) != 0
+            continue
+        }
+        if modern && id == 60 && len >= 18 && (word(b,16) & 1) != 0 {
+            let last = longword(b,4)
+            let begin = longword(b,0)
+            if begin > last || last >= 16384 { return false }
+            let mask = excluded.slice_mut(begin,last+1)
+            for i in 0..mask.len() { mask[i] = 1 }
+            continue
+        }
+        if hidden { continue }
+        let r = if modern { pending } else { word(b,0) }
+        let c = if modern { longword(b,0) } else { word(b,2) }
+        let value = ""
+        let offset = if modern { 8u64 } else { 6u64 }
+        if (modern && id == 7) || (!modern && id == 253) {
+            let index = longword(b,offset)
+            if index >= strings.len() { return false }
+            value = strings[index].clone()
+        } else if (modern && id == 5) || (!modern && id == 515) {
+            if len < offset+8 { return false }
+            let v = std.f64.from_bits(std.bytes.load_u64_le(b,offset))
+            value = "$v"
+        } else if (modern && id == 2) || (!modern && id == 638) {
+            value = rk(longword(b,offset))
+        } else if modern && id == 6 { value = xlstr(b,offset) }
+        else if (modern && id == 4) || (!modern && id == 517) {
+            if len <= offset { return false }
+            value = if b[offset] == 0 { "FALSE" } else { "TRUE" }
+        } else { continue }
+        if c >= 16384 { return false }
+        if excluded.view_of()[c] != 0 { continue }
+        if col > 0 && (r != row || c < col) {
+            out.push_byte(10)
+            if first { rule(mut out,col); first = false }
+            col = 0
+        }
+        row = r
+        if col == 0 { out.push_byte('|') }
+        while col < c { out.push_str("  |"); col += 1 }
+        cell(mut out,value)
+        col += 1
+    }
+    if col > 0 {
+        out.push_byte(10)
+        if first { rule(mut out,col) }
+    }
+    true
+}
+
+priv fn binary_book(d: [u8], mut out: std.bytes.Bytes) -> bool fails { zip.Error, xml.Error } {
+    let opts = limits()
+    let z = zip.Archive.from_bytes_with(d,opts)?
+    let strings = Vec.new<str>()
+    if z.find("xl/sharedStrings.bin") is .Some(_) {
+        if !biff(z.bytes("xl/sharedStrings.bin",opts)?,true,mut strings,mut out) { return false }
+    }
+    let book = z.bytes("xl/workbook.bin",opts)?
+    let links = parts(z.bytes("xl/_rels/workbook.bin.rels",opts)?,"Relationship")?
+    let pos = 0u64
+    let total = 0u64
+    while pos < book.len() {
+        let id = varint(book,mut pos)
+        let n = varint(book,mut pos)
+        if pos+n > book.len() { return false }
+        let rec = book.view_of()[pos..pos+n]
+        pos += n
+        if id != 156 || n < 12 || longword(rec,0) != 0 { continue }
+        let rid = xlstr(rec,8)
+        for link in links {
+            if link.id != rid { continue }
+            let path = join_part("xl/",link.path)
+            let .Some(idx) = z.find(path) else { return false }
+            total += z.entries()[idx].uncompressed_size
+            if total > 67108864 { return false }
+            if !biff(z.bytes_at(idx,opts)?,true,mut strings,mut out) { return false }
+            break
+        }
+    }
+    out.len() > 0
+}

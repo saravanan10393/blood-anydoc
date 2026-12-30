@@ -1,0 +1,60 @@
+# AnyDoc in Blood
+
+Experimental document-to-Markdown port of [Firecrawl AnyDoc](https://github.com/firecrawl/anydoc), following [BloodPDF](https://github.com/ilyasakin/bloodpdf)'s zero-import Wasm approach. The entire conversion engine and its ZIP, XML, CSV, and PDF dependencies are Blood. There is no Rust fallback. JavaScript handles file access, the Wasm ABI, UI and measurement. The Rust Wasm package is used only by tests and benchmarks.
+
+**Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. No structured document API, asset extraction, OCR, encrypted document support, or Python/native SDK is included. This is an independent port.
+
+## Run
+
+The downloadable archive includes a prebuilt dist/anydoc.wasm. From a source checkout build it first. Node 20+ runs the CLI without npm dependencies.
+
+    node cli.mjs tests/docx/handmade-outline.docx
+    node cli.mjs tests/csv/sheet.csv csv
+    node cli.mjs report.docx > report.md
+
+Open dist/anydoc.html directly for the offline demo. Regenerate it with `node bundle.mjs` after rebuilding Wasm.
+
+To use the unbundled demo, serve this directory locally with the following command and visit http://localhost:8080/ in a browser with WebAssembly SIMD support. Files stay in a worker in the current tab. The displayed time includes input and output copies, decoding, and conversion. It excludes opening the file and compiling the module.
+
+    python3 -m http.server 8080 --bind 127.0.0.1
+
+## Rebuild and verify
+
+Install Blood 0.0.27, Clang and wasm-ld (tested with LLVM 19). Set BLOOD_CC and BLOOD_WASM_LD to their executable paths if using versioned commands. Vendored packages require no network access during the build.
+
+    blood check anydoc
+    ./build.sh
+    npm ci --ignore-scripts
+    npm test
+    npm run compare
+    npm run bench
+
+Run commands from this directory. The tests instantiate the artifact with no import object and verify the import list is empty. They exercise all readers, error handling, output buffer resizing, and oversized or deeply nested inputs. They are regression tests, not a security audit. The JS wrapper limits input to 32 MiB and output to 64 MiB. ZIP limits include 4,096 entries, 16 MiB per entry and 64 MiB total uncompressed data. Isolate workloads when evaluating untrusted files.
+
+## How to read the results
+
+[compatibility.txt](compatibility.txt) reports each format's files accepted by @firecrawl/anydoc-wasm 0.2.5, nonblank Blood conversions, and byte-identical Markdown outputs. The ordinary fixture folders contain 56 files. Two PDFs that the reference rejects are excluded. The abuse folder is tested separately. The direct comparison is against the npm release, whose outputs can differ from repository snapshots.
+
+[benchmark.txt](benchmark.txt) contains median microseconds per synchronous conversion on Node 24.22.3, Linux x64, AMD EPYC 7763. Only nonempty, identical outputs are timed. Each implementation runs two warmup batches followed by eleven measured batches in alternating order. Each batch runs 2–300 conversions depending on file size. The last row is a generated 10,000-row CSV. Both modules are initialized before timing and both use their public JS byte-to-string entry points with explicit formats. Higher rust/blood ratios favor Blood. These numbers describe specific inputs and implementations. The port omits substantial document processing, so the timings cannot predict performance at full parity.
+
+## Reader coverage
+
+| Inputs | Implemented | Known gaps |
+| --- | --- | --- |
+| CSV, TSV | Quoted records, delimiter sampling, BOMs, UTF-16, Windows-1252 fallback, Markdown tables | Header inference, whitespace and escaping differ on some files |
+| DOCX, PPTX | Package relationships, paragraphs, headings, some styles, lists and tables | Charts, complex numbering, notes, revision markup, equations and embedded objects |
+| ODT, ODP, ODS | XML paragraphs, headings, basic lists and grids | Style inheritance, pagination, repeated and merged cells |
+| XLSX, XLS, XLSB | Shared strings, common cell records, values and basic grids | Dates, number formats, merged cells, sheet boundaries and hidden content can differ |
+| EPUB | Package spine order, basic XHTML markup | CSS, anchors, links, nested lists, metadata |
+| RTF | Groups, basic style controls, escaped bytes and Unicode | Code pages, list tables, styles, nested tables and fallback characters |
+| DOC, PPT | Compound file streams, Word pieces, PowerPoint text atoms | Extended DIFAT, some encodings, complex layout, masters, ordering and notes |
+| PDF | Raw text, simple fonts and single-byte bfchar mappings | Font ranges, composite fonts, graphics, reading order and layout. Unknown embedded glyphs can become replacement characters |
+
+## Interface
+
+Import initSync from index.mjs and pass it the Wasm binary. The returned object exposes formatFromBytes(Uint8Array) and toMarkdownBytes(Uint8Array, optionalFormat). Use the csv hint for delimited text. Other hints are lowercase filename extensions. The raw exports detect(ptr,len) and convert(ptr,len,formatId,dest,capacity) operate on linear memory. ID 0 requests detection. Positive IDs follow the formats array in index.mjs. Conversion returns a byte count, including when a larger buffer is needed, or a negative error code. Allocate and release host buffers with blood_alloc and blood_free.
+
+## Sources
+
+- tests contains fixtures from firecrawl/anydoc at 6feb6c2aedd69b97fa8af112ffeb187dcf79986e. Its MIT notice is in tests/LICENSE. The CSV scoring and binary format readers draw on that project's source.
+- vendor contains the Blood v0.0.27 csv, zip, xml and pdf package sources, excluding their test files. See vendor/LICENSE. The PDF reader has local changes in text.blood and cmap.blood to decode single-byte Unicode mappings and handle missing mappings.

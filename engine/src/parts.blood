@@ -1,0 +1,133 @@
+namespace anydoc
+
+priv struct Part {
+    id: str
+    path: str
+    label: str
+}
+
+priv fn folder(path: str) -> str {
+    let end = path.len()
+    while end > 0 && path.byte(end-1) != '/' { end -= 1 }
+    std.text.from_utf8_lossy(std.bytes.of_str(path)[..end])
+}
+
+priv fn join_part(root: str, path: str) -> str {
+    if path.starts_with("/") { return std.text.from_utf8_lossy(std.bytes.of_str(path)[1..]) }
+    "$root$path"
+}
+
+// Only follow local package relationships. The manifest/spine determines
+// reading order, independently of how the ZIP was laid out.
+priv fn parts(d: [u8], mode: str) -> Vec<Part> fails { xml.Error } {
+    let list = Vec.new<Part>()
+    let s = xml.Scanner.new()
+    s.push(d)
+    s.finish()
+    loop {
+        let .Token { token } = s.next()? else { break }
+        if !(token.kind is .StartTag | .EmptyTag) { continue }
+        let b = s.buffer()
+        if !token.named(b,mode) { continue }
+        if list.len() >= 4096 { return [] }
+        let id = ""
+        let path = ""
+        let label = ""
+        if mode == "Relationship" {
+            if attr(token,b,"TargetMode") == "External" { continue }
+            id = attr(token,b,"Id")
+            path = attr(token,b,"Target")
+            label = attr(token,b,"Type")
+        } else if mode == "item" {
+            id = attr(token,b,"id")
+            path = attr(token,b,"href")
+        } else if mode == "itemref" {
+            if attr(token,b,"linear") == "no" { continue }
+            id = attr(token,b,"idref")
+        } else if mode == "rootfile" {
+            path = attr(token,b,"full-path")
+        } else {
+            let state = attr(token,b,"state")
+            if state == "hidden" || state == "veryHidden" { continue }
+            if token.attr_qualified(b,"r:id") is .Some(a) { id = a.value(b) }
+            else { id = attr(token,b,"id") }
+            label = attr(token,b,"name")
+        }
+        if id.len() > 256 || path.len() > 2048 { return [] }
+        list.push(Part { id: move id, path: move path, label: move label })
+    }
+    list
+}
+
+priv fn main_path(z: zip.Archive) -> str fails { zip.Error, xml.Error } {
+    if z.find("_rels/.rels") is .Some(_) {
+        for rel in parts(z.bytes("_rels/.rels",limits())?,"Relationship")? {
+            if rel.label.ends_with("/officeDocument") { return join_part("",rel.path) }
+        }
+    }
+    ""
+}
+
+priv fn read_parts(z: zip.Archive, k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes) -> bool fails { zip.Error,xml.Error } {
+    let opts = limits()
+    let root = ""
+    let links = Vec.new<Part>()
+    let order = Vec.new<Part>()
+    if k == 9 {
+        let books = parts(z.bytes("META-INF/container.xml",opts)?,"rootfile")?
+        if books.len() == 0 { return false }
+        let book = z.bytes(books[0].path,opts)?
+        root = folder(books[0].path)
+        links = parts(book,"item")?
+        order = parts(book,"itemref")?
+    } else {
+        let path = main_path(z)?
+        if k == 3 {
+            let doc = if path.is_empty() { "word/document.xml" } else { path.clone() }
+            return scan(z.bytes(doc,opts)?,k,mut strings,mut out)?
+        }
+        root = folder(path)
+        let file = std.text.from_utf8_lossy(std.bytes.of_str(path)[root.len()..])
+        let rels = root.clone()
+        rels.push("_rels/")
+        rels.push(file)
+        rels.push(".rels")
+        links = parts(z.bytes(rels,opts)?,"Relationship")?
+        let name = if k == 4 { "sldId" } else { "sheet" }
+        order = parts(z.bytes(path,opts)?,name)?
+    }
+    let bytes = 0u64
+    let count = 0u64
+    for item in order {
+        for link in links {
+            if link.id != item.id { continue }
+            let path = join_part(root,link.path)
+            let .Some(index) = z.find(path) else { break }
+            bytes += z.entries()[index].uncompressed_size
+            if bytes > 67108864 { return false }
+            if k == 5 && order.len() > 1 { paragraph(mut out,item.label,2,false) }
+            if !scan(z.bytes_at(index,opts)?,k,mut strings,mut out)? { return false }
+            count += 1
+            break
+        }
+    }
+    count > 0
+}
+
+// Keep the style ID and outline level in parallel positions. Level zero
+// means the style does not declare an outline level.
+priv fn outlines(d: [u8], mut names: Vec<str>) fails { xml.Error } {
+    let s = xml.Scanner.new()
+    s.push(d)
+    s.finish()
+    let id = ""
+    loop {
+        let .Token { token } = s.next()? else { break }
+        let b = s.buffer()
+        if token.named(b,"style") { id = attr(token,b,"styleId") }
+        if token.named(b,"outlineLvl") && !id.is_empty() && names.len() < 2048 {
+            names.push(id.clone())
+            names.push(attr(token,b,"val"))
+        }
+    }
+}

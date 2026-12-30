@@ -1,0 +1,12 @@
+{
+  "devDependencies": {
+    "@firecrawl/anydoc-wasm": "^0.2.5"
+  },
+  "private": true,
+  "scripts": {
+    "test": "node tests/test.mjs",
+    "bench": "node tests/compare.mjs tests --bench",
+    "compare": "node tests/compare.mjs",
+    "build": "./build.sh"
+  }
+}

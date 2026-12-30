@@ -1,0 +1,15 @@
+name bytes rust_us blood_us rust/blood
+handmade-quoted.csv 66 272.20 9.20 29.57x
+handmade-semicolon.csv 30 284.18 9.28 30.63x
+handmade-utf16.csv 62 269.78 8.55 31.55x
+sheet.csv 210 267.35 9.87 27.10x
+handmade-manyrefs.docx 1594 502.37 87.08 5.77x
+handmade-outline.docx 1413 122.07 31.79 3.84x
+handmade-strict.docx 1635 97.90 19.52 5.02x
+handmade-altpath.pptx 1643 82.22 31.19 2.64x
+handmade-strict.pptx 1709 91.20 25.15 3.63x
+handmade-merged.xlsx 1686 112.71 38.27 2.94x
+handmade-manifestcomment.odt 717 32.29 5.91 5.46x
+sheet.ods 16142 988.43 90.31 10.94x
+handmade-cyrillic.doc 5632 44.81 5.08 8.82x
+10000-rows.csv 180023 34772.34 2099.22 16.56x

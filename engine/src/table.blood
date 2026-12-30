@@ -1,0 +1,138 @@
+namespace anydoc
+
+priv fn scalar(mut out: std.bytes.Bytes, cp: u32) {
+    let c = if cp > 1114111 || (cp >= 55296 && cp <= 57343) { 65533u32 } else { cp }
+    if c < 128 { out.push_byte(c.to_u8()); return }
+    if c < 2048 {
+        out.push_byte((192 | (c >> 6)).to_u8())
+    } else {
+        if c < 65536 { out.push_byte((224 | (c >> 12)).to_u8()) }
+        else {
+            out.push_byte((240 | (c >> 18)).to_u8())
+            out.push_byte((128 | ((c >> 12) & 63)).to_u8())
+        }
+        out.push_byte((128 | ((c >> 6) & 63)).to_u8())
+    }
+    out.push_byte((128 | (c & 63)).to_u8())
+}
+
+priv fn cell(mut out: std.bytes.Bytes, src: [u8]) {
+    let a = 0u64
+    let b = src.len()
+    while a < b && src[a] <= 32 { a += 1 }
+    while b > a && src[b-1] <= 32 { b -= 1 }
+    out.push_byte(' ')
+    for i in a..b {
+        let c = src[i]
+        if c == '|' || c == '\\' || (i == a && c == '*') { out.push_byte('\\') }
+        if c == 10 && i > a && src[i-1] == 13 { continue }
+        if c >= 32 { out.push_byte(c) }
+        else if c == 10 || c == 13 || c == 9 { out.push_byte(' ') }
+    }
+    out.push_str(" |")
+}
+
+priv fn rule(mut out: std.bytes.Bytes, width: u64) {
+    out.push_byte('|')
+    for _i in 0..width { out.push_str(" --- |") }
+    out.push_byte(10)
+}
+
+// Score complete records, including quoted newlines. Prefer the modal
+// column count with the strongest support, then the widest candidate.
+priv fn delimiter(data: [u8]) -> u8 fails { csv.Error } {
+    let best = 0u64
+    let sep: u8 = ','
+    for d in b",;\t|" {
+        let cur = csv.Cursor.new(0,1)
+        let rec = csv.OwnedRecord.new()
+        let counts = Vec.new<u64>()
+        let opts = csv.Options { delimiter: d, track_lines: false }
+        while counts.len() < 20 {
+            let .Some(row) = cur.next_record(data,opts,mut rec)? else { break }
+            if rec.raw().len() > 0 { counts.push(row.fields) }
+        }
+        let freq = 0u64
+        let width = 0u64
+        for w in counts {
+            let n = 0u64
+            for x in counts { if w == x { n += 1 } }
+            if n > freq || (n == freq && w > width) { freq = n; width = w }
+        }
+        let score = freq * 1000 + if width > 500 { 500u64 } else { width }
+        if width > 1 && score > best { best = score; sep = d }
+    }
+    sep
+}
+
+priv fn table(data: [u8], mut out: std.bytes.Bytes) -> bool fails { csv.Error } {
+    let opts = csv.Options { delimiter: delimiter(data)?, track_lines: false }
+    let rec = csv.OwnedRecord.new()
+    let cur = csv.Cursor.new(0,1)
+    let width = 0u64
+    let rows = 0u64
+    let header = true
+    let first = 0u64
+    while cur.next_record(data,opts,mut rec)? is .Some(row) {
+        if rec.raw().len() == 0 { continue }
+        if rows == 0 {
+            first = row.fields
+            for i in 0..first {
+                let f = rec.field(i)
+                if (i > 0 && f.len() == 0) || (f.len() > 0 && f[0] >= '0' && f[0] <= '9') { header = false }
+            }
+        }
+        for i in 0..row.fields {
+            if rec.field(i).len() > 0 && i >= width { width = i+1 }
+        }
+        rows += 1
+    }
+    if width == 0 { return true }
+    if width * rows > 12000000 { return false }
+    header = header && rows > 1 && first >= width
+    if !header {
+        out.push_byte('|')
+        for _i in 0..width { out.push_str("  |") }
+        out.push_byte(10)
+        rule(mut out,width)
+    }
+    cur = csv.Cursor.new(0,1)
+    while cur.next_record(data,opts,mut rec)? is .Some(row) {
+        if rec.raw().len() == 0 { continue }
+        out.push_byte('|')
+        for i in 0..width {
+            if i < row.fields { cell(mut out,rec.field(i)) }
+            else { out.push_str("  |") }
+        }
+        out.push_byte(10)
+        if header { rule(mut out,width); header = false }
+        if out.len() > 67108864 { return false }
+    }
+    true
+}
+
+priv fn read_csv(data: [u8], mut out: std.bytes.Bytes) -> bool fails { csv.Error } {
+    if data.len() >= 2 && ((data[0] == 255 && data[1] == 254) || (data[0] == 254 && data[1] == 255)) {
+        let decoded = std.bytes.Bytes.new()
+        let lo = if data[0] == 255 { 0u64 } else { 1u64 }
+        let high = 0u32
+        for i in 1..(data.len()/2) {
+            let c = data[2*i+lo].to_u32() + 256*data[2*i+1-lo].to_u32()
+            if high > 0 && c >= 56320 && c < 57344 {
+                scalar(mut decoded,65536+(high-55296)*1024+c-56320)
+                high = 0
+                continue
+            }
+            if high > 0 { scalar(mut decoded,65533); high = 0 }
+            if c >= 55296 && c < 56320 { high = c } else { scalar(mut decoded,c) }
+        }
+        return table(decoded,mut out)?
+    }
+    let raw = data[csv.bom_len(data)..]
+    if (try std.bytes.validate_utf8(raw)) is .Err(_) {
+        let decoded = std.bytes.Bytes.new()
+        for c in raw { scalar(mut decoded,western(c.to_u32())) }
+        return table(decoded,mut out)?
+    }
+    table(raw,mut out)?
+}

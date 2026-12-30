@@ -1,0 +1,67 @@
+namespace anydoc
+
+priv fn limits() -> zip.Options {
+    zip.Options { max_entries: 4096, max_entry_bytes: 16777216, max_inflated_bytes: 67108864 }
+}
+
+priv fn identify(z: zip.Archive) -> i32 fails { zip.Error, xml.Error } {
+    if z.find("word/document.xml") is .Some(_) { return 3 }
+    if z.find("ppt/presentation.xml") is .Some(_) { return 4 }
+    if z.find("xl/workbook.xml") is .Some(_) { return 5 }
+    if z.find("xl/workbook.bin") is .Some(_) { return 14 }
+    if z.find("META-INF/container.xml") is .Some(_) { return 9 }
+    if z.find("mimetype") is .Some(_) {
+        let mime = std.text.from_utf8_lossy(z.bytes("mimetype",limits())?)
+        if mime == "application/vnd.oasis.opendocument.text" { return 6 }
+        if mime == "application/vnd.oasis.opendocument.presentation" { return 7 }
+        if mime == "application/vnd.oasis.opendocument.spreadsheet" { return 8 }
+    }
+    let path = main_path(z)?
+    if !path.is_empty() {
+        let body = z.bytes(path,limits())?
+        if std.bytes.find(body,0,body.len(),":presentation") < body.len() { return 4 }
+        if std.bytes.find(body,0,body.len(),":document") < body.len() { return 3 }
+    }
+    0
+}
+
+@export("detect")
+pub fn detect(data: [u8]) -> i32 { sniff(data) }
+
+priv fn sniff(data: [u8]) -> i32 {
+    if data.len() < 5 { return 0 }
+    if data[0] == 208 { return ole_kind(open_ole(data)) }
+    if std.bytes.cmp(data[..5],"%PDF-") is .Equal { return 10 }
+    if std.bytes.cmp(data[..5],"{\\rtf") is .Equal { return 2 }
+    if data[0] == 'P' && data[1] == 'K' {
+        return try { identify(zip.Archive.from_bytes_with(data,limits())?)? } catch { _ => 0 }
+    }
+    0
+}
+
+priv fn read_pdf(data: [u8], mut out: std.bytes.Bytes) fails { pdf.Error } {
+    let doc = pdf.parse_doc(data)?
+    let pages = pdf.collect_pages(data,mut doc)?
+    let raw = std.bytes.Bytes.new()
+    pdf.extract_all_text(data,mut doc,pages.view_of(),mut raw)?
+    let text = std.text.from_utf8_lossy(raw)
+    for page in text.split("\x0c") { paragraph(mut out,page,0,false) }
+}
+
+@export("convert")
+pub fn convert(data: [u8], kind: i32, mut dst: [u8]) -> i32 {
+    let k = if kind == 0 { sniff(data) } else { kind }
+    let out = std.bytes.Bytes.with_capacity(data.len())
+    let ok = try {
+        if k == 1 { read_csv(data,mut out)? }
+        else if k == 2 { read_rtf(data,mut out) }
+        else if k >= 3 && k <= 9 { office(data,k,mut out)? }
+        else if k >= 11 && k <= 13 { legacy(data,k,mut out) }
+        else if k == 14 { binary_book(data,mut out)? }
+        else if k == 10 { read_pdf(data,mut out)?; out.len() > 0 }
+        else { return -1 }
+    } catch { _ => false }
+    if !ok || out.len() > 67108864 { return -2 }
+    if out.len() <= dst.len() { let _ = std.slice.copy_bytes(mut dst,out) }
+    out.len().to_i32()
+}

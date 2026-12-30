@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AnyDoc / Blood Wasm</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:4vh 5vw;background:#f7f6f1;color:#202224;font:16px/1.5 system-ui}
+header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #cac8bf;padding-bottom:20px;font-weight:700}
+b{color:#ab3027}small,output{font:13px monospace;color:#626460}
+h1{font-size:clamp(36px,6vw,64px);letter-spacing:-.055em;line-height:1.1;margin:7vh 0 16px}
+p{max-width:650px;color:#565855}
+section{border:1px dashed #aaa79f;border-radius:12px;padding:28px;background:#fffefa;margin:32px 0}
+button,a{border:0;border-radius:7px;font:600 15px system-ui;padding:12px 19px;background:#a92e23;color:white;cursor:pointer;text-decoration:none}
+button:hover,a:hover{background:#82261f}button:disabled{opacity:.5}
+a{background:#242724}pre{min-height:28vh;max-height:48vh;overflow:auto;padding:22px;border-radius:10px;border:1px solid #dddcd5;background:white;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+</style></head><body>
+<header><span><b>◩</b> AnyDoc</span><small>Blood / WebAssembly</small></header>
+<h1>Document to Markdown</h1>
+<p>Convert a file locally in this tab. This experimental port can miss content or formatting. Check the result against your original.</p>
+<section id="drop"><div><strong id="name">Drop a document here</strong><br><small>Office, OpenDocument, EPUB, RTF, CSV or simple PDF · 32 MiB max</small></div>
+<input id="file" type="file" hidden><button id="choose">Choose file</button></section>
+<nav><output id="status">Ready</output><a id="save" hidden>Download .md</a></nav>
+<pre id="preview" aria-label="Markdown output">Your Markdown will appear here.</pre>
+<script type="module">
+const el = id => document.getElementById(id)
+let worker
+function run(file) {
+  if (!file) return
+  worker?.terminate()
+  worker = new Worker('./worker.mjs',{type:'module'})
+  el('name').textContent = file.name
+  el('status').textContent = 'Converting…'
+  el('preview').textContent = ''
+  const save = el('save')
+  if(save.href) URL.revokeObjectURL(save.href)
+  save.hidden = true
+  worker.onerror = () => { el('status').textContent = 'Could not start the conversion worker.' }
+  worker.onmessage = ({data}) => {
+    worker.terminate()
+    if(data.error) { el('status').textContent = data.error; return }
+    el('status').textContent = data.ms.toFixed(2)+' ms conversion · '+data.markdown.length.toLocaleString()+' characters'
+    el('preview').textContent = data.markdown.slice(0,100000)+(data.markdown.length>100000?'\n… Preview truncated. Download for the complete result.':'')
+    save.href = URL.createObjectURL(new Blob([data.markdown],{type:'text/markdown'}))
+    save.download = file.name+'.md'
+    save.hidden = false
+  }
+  worker.postMessage(file)
+}
+el('choose').onclick = () => el('file').click()
+el('file').onchange = e => { run(e.target.files[0]); e.target.value='' }
+el('drop').ondragover = e => e.preventDefault()
+el('drop').ondrop = e => { e.preventDefault(); run(e.dataTransfer.files[0]) }
+</script></body></html>

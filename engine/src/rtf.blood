@@ -1,0 +1,121 @@
+namespace anydoc
+
+priv struct Group {
+    hide: bool = false
+    bold: bool = false
+    italic: bool = false
+    skip: u64 = 1
+}
+
+priv fn hex_digit(c: u8) -> u32 {
+    if c >= '0' && c <= '9' { return c.to_u32()-48 }
+    if c >= 'A' && c <= 'F' { return c.to_u32()-55 }
+    if c >= 'a' && c <= 'f' { return c.to_u32()-87 }
+    16
+}
+
+priv fn western(c: u32) -> u32 {
+    let map: [u32; 32] = [8364,65533,8218,402,8222,8230,8224,8225,710,8240,352,8249,338,65533,381,65533,65533,8216,8217,8220,8221,8226,8211,8212,732,8482,353,8250,339,65533,382,376]
+    if c >= 128 && c < 160 { map[c.to_u64()-128] } else { c }
+}
+
+priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
+    if sniff(data) != 2 { return false }
+    let state = Group {}
+    let stack = Vec.new<Group>()
+    let i = 0u64
+    let skip = 0u64
+    let level = 0u64
+    let line = std.bytes.Bytes.new()
+    let bold = false
+    let italic = false
+    while i < data.len() {
+        if out.len()+line.len() > 64000000 { return false }
+        let c = data[i]
+        i += 1
+        if c == '{' {
+            if stack.len() >= 512 { return false }
+            stack.push(state.clone())
+            continue
+        }
+        if c == '}' {
+            let g = stack.pop() catch { _ => return false }
+            state = g
+            if stack.len() == 0 { break }
+            continue
+        }
+        if c == 13 || c == 10 { continue }
+        let cp = western(c.to_u32())
+        if c == '\\' {
+            if i >= data.len() { break }
+            let start = i
+            while i < data.len() && ((data[i] >= 'a' && data[i] <= 'z') || (data[i] >= 'A' && data[i] <= 'Z')) { i += 1 }
+            if i == start {
+                let sym = data[i]
+                i += 1
+                if sym == '*' { state.hide = true; continue }
+                if sym == 39 && i+2 <= data.len() {
+                    cp = western(hex_digit(data[i])*16+hex_digit(data[i+1]))
+                    i += 2
+                } else if sym == '~' { cp = 32 }
+                else if sym == '-' { continue }
+                else { cp = sym.to_u32() }
+            } else {
+                let word = std.text.from_utf8_lossy(data[start..i])
+                let neg = i < data.len() && data[i] == '-'
+                if neg { i += 1 }
+                let a = i
+                while i < data.len() && data[i] >= '0' && data[i] <= '9' { i += 1 }
+                if i-a > 10 { return false }
+                let n = number(std.text.from_utf8_lossy(data[a..i]))
+                let on = a == i || n > 0
+                if i < data.len() && data[i] == ' ' { i += 1 }
+                if word == "bin" {
+                    if n > data.len()-i { return false }
+                    i += n
+                    continue
+                }
+                if state.hide { continue }
+                if word == "fonttbl" || word == "colortbl" || word == "stylesheet" || word == "info" ||
+                   word == "pict" || word == "object" || word == "header" || word == "footer" ||
+                   word == "fldinst" || word == "listtable" || word == "listoverridetable" || word == "generator" {
+                    state.hide = true
+                    continue
+                }
+                if word == "par" || word == "row" {
+                    if italic { line.push_str("*") }
+                    if bold { line.push_str("**") }
+                    italic = false
+                    bold = false
+                    paragraph(mut out,std.text.from_utf8_lossy(line),level,false)
+                    line.clear()
+                    continue
+                }
+                if word == "outlinelevel" { level = n+1; continue }
+                if word == "pard" { level = 0; continue }
+                if word == "plain" { state.bold = false; state.italic = false; continue }
+                if word == "b" { state.bold = on; continue }
+                if word == "i" { state.italic = on; continue }
+                if word == "uc" { state.skip = n; continue }
+                if word == "u" {
+                    cp = if neg { (65536-n%65536).to_u32() } else { (n%65536).to_u32() }
+                    skip = state.skip
+                } else if word == "tab" || word == "cell" { cp = 32 }
+                else if word == "line" { cp = 10 }
+                else if word == "emdash" { cp = 8212 }
+                else if word == "endash" { cp = 8211 }
+                else if word == "bullet" { cp = 8226 }
+                else { continue }
+            }
+        }
+        if state.hide { continue }
+        if skip > 0 && cp < 256 && c != '\\' { skip -= 1; continue }
+        if state.bold != bold { line.push_str("**"); bold = state.bold }
+        if state.italic != italic { line.push_str("*"); italic = state.italic }
+        scalar(mut line,cp)
+    }
+    if italic { line.push_str("*") }
+    if bold { line.push_str("**") }
+    paragraph(mut out,std.text.from_utf8_lossy(line),level,false)
+    true
+}
