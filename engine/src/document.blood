@@ -1,0 +1,171 @@
+namespace anydoc
+
+// A chunk is anchored by its page and content. The hash is a lookup hint,
+// never an authentication primitive.
+@overflow(wrap)
+priv fn fingerprint(d: [u8]) -> u64 {
+    let h = 14695981039346656037u64
+    for b in d { h = (h ^ b.to_u64()) * 1099511628211u64 }
+    h
+}
+
+priv struct ChunkState {
+    budget: u64
+    page: u64
+    ordinal: u64 = 0
+    heading: str = ""
+    previous_table: str = ""
+    previous_id: str = ""
+    current_table: str = ""
+    current_id: str = ""
+}
+
+priv fn emit_chunk(d: [u8], kind: str, count: u64, mut state: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
+    let text = std.text.from_utf8_lossy(d).trim()
+    if text.is_empty() { return }
+    let h = fingerprint(text)
+    let p = state.page
+    let n = state.ordinal
+    if n >= 100000 { fail pdf.Error.LimitExceeded { what: "chunks" } }
+    let id = "$p-$h"
+    let key = "$id-$n"
+    layout_guard(out.len()+std.json.str_encoded_len(text)+std.json.str_encoded_len(state.heading)+512)?
+    if n > 0 { out.push_byte(',') }
+    out.push_str("{\"id\":\"$key\",\"contentId\":\"$id\",\"pageNum\":$p,\"type\":\"$kind\",\"words\":$count,\"heading\":")
+    std.json.push_str(mut out,state.heading)
+    out.push_str(",\"text\":")
+    std.json.push_str(mut out,text)
+    if kind == "table" {
+        let end = std.bytes.find_byte(d,0,d.len(),10)
+        if end > 1 && end < 2048 {
+            let title = std.text.from_utf8_lossy(d[..end]).trim()
+            if n == 0 && !title.is_empty() && title == state.previous_table {
+                out.push_str(",\"continuationOf\":")
+                std.json.push_str(mut out,state.previous_id)
+            }
+            state.current_table = title.clone()
+            state.current_id = key.clone()
+        }
+    } else { state.current_table = "" }
+    if count > state.budget { out.push_str(",\"oversize\":true") }
+    out.push_byte('}')
+    state.ordinal += 1
+}
+
+priv fn words(d: [u8]) -> u64 {
+    let space = true
+    let n = 0u64
+    for c in d {
+        if c > 32 && space { n += 1 }
+        space = c <= 32
+    }
+    n
+}
+
+priv fn chunk_page(d: [u8], mut state: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
+    state.ordinal = 0
+    state.previous_table = state.current_table.clone()
+    state.previous_id = state.current_id.clone()
+    state.current_table = ""
+    state.heading = ""
+    out.push_str(",\"chunks\":[")
+    let p = 0u64
+    let a = 0u64
+    let count = 0u64
+    while p < d.len() {
+        let b = std.bytes.find_byte(d,p,d.len(),10)
+        let heading = d[p] == '#' && b-p <= 512
+        let table = d[p] == '|' && b > p+1 && d[b-1] == '|'
+        let equation = b >= p+4 && d[p] == '$' && d[p+1] == '$' && d[b-1] == '$' && d[b-2] == '$'
+        let n = words(d[p..b])
+        if heading || table || equation || count+n > state.budget || n == 0 {
+            if count > 0 { emit_chunk(d[a..p],"text",count,mut state,mut out)? }
+            count = 0
+            a = p
+        }
+        if table {
+            let end = b
+            let total = n
+            while end+1 < d.len() && d[end+1] == '|' {
+                let next = std.bytes.find_byte(d,end+1,d.len(),10)
+                if d[next-1] != '|' { break }
+                total += words(d[end+1..next])
+                end = next
+            }
+            emit_chunk(d[p..end],"table",total,mut state,mut out)?
+            p = end+1
+            a = p
+            continue
+        }
+        if heading || equation {
+            if heading { state.heading = std.text.from_utf8_lossy(d[p..b]) }
+            emit_chunk(d[p..b],if equation { "equation" } else { "heading" },n,mut state,mut out)?
+            a = b+1
+        } else if n > state.budget {
+            let space = true
+            for i in p..b {
+                if d[i] > 32 && space {
+                    if count == state.budget {
+                        emit_chunk(d[a..i],"text",count,mut state,mut out)?
+                        a = i
+                        count = 0
+                    }
+                    count += 1
+                }
+                space = d[i] <= 32
+            }
+        } else {
+            if n == 0 { a = b+1 }
+            count += n
+        }
+        p = b+1
+    }
+    if count > 0 { emit_chunk(d[a..],"text",count,mut state,mut out)? }
+    out.push_byte(']')
+}
+
+priv fn edges(d: [u8]) -> (u64,u64) {
+    let first = std.bytes.find_byte(d,0,d.len(),10)
+    let last = d.len()
+    while last > first && d[last-1] != 10 { last -= 1 }
+    (first,last)
+}
+
+priv fn cleaned(d: [u8], header: str, footer: str) -> str {
+    let (first,last) = edges(d)
+    if last <= first+1 { return std.text.from_utf8_lossy(d) }
+    let a = if !header.is_empty() && std.bytes.eq(d[..first],header) { first+1 } else { 0u64 }
+    let b = if !footer.is_empty() && std.bytes.eq(d[last..],footer) { last } else { d.len() }
+    std.text.from_utf8_lossy(d[a..b])
+}
+
+@export("document")
+pub fn document(data: [u8], kind: i32, budget: u32, strip: i32, mut dst: [u8]) -> i32 {
+    if budget < 1 || budget > 8192 { return -4 }
+    let k = if kind == 0 { sniff(data) } else { kind }
+    if k < 1 || k > 14 { return -1 }
+    let names = ["","csv","rtf","docx","pptx","xlsx","odt","odp","ods","epub","pdf","doc","ppt","xls","xlsb"]
+    let format = names[k.to_u64()]
+    let size = data.len()
+    let out = std.bytes.Bytes.new()
+    let options = if strip == 1 { budget.to_u64()+8192 } else { budget.to_u64() }
+    if k == 10 {
+        read_pdf(data,"",true,1,options,mut out) catch { _ => return -2 }
+        out.resize(out.len()-1,0)
+    } else {
+        let md = std.bytes.Bytes.new()
+        if !convert_into(data,k,mut md) { return -2 }
+        if md.len() > 67108864 { return -2 }
+        let mut_state = ChunkState { budget: budget.to_u64(), page: 1 }
+        out.push_str("{\"totalPages\":1,\"pages\":[{\"pageNum\":1,\"markdown\":")
+        let text = std.text.from_utf8_lossy(md)
+        if std.json.str_encoded_len(text) > 67108864 { return -2 }
+        std.json.push_str(mut out,text)
+        chunk_page(md,mut mut_state,mut out) catch { _ => return -2 }
+        out.push_str("}]")
+    }
+    out.push_str(",\"format\":\"$format\",\"bytes\":$size,\"schemaVersion\":1}")
+    if out.len() > 67108864 { return -2 }
+    if out.len() <= dst.len() { let _ = std.slice.copy_bytes(mut dst,out) }
+    out.len().to_i32()
+}

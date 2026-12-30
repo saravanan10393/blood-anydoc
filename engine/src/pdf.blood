@@ -2,7 +2,7 @@ namespace anydoc
 
 // Keep page identity through selection and decoding. One extraction pass
 // preserves the cumulative PDF stream and resource limits across pages.
-priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, mut out: std.bytes.Bytes) fails { pdf.Error } {
+priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, options: u64, mut out: std.bytes.Bytes) fails { pdf.Error } {
     let doc = pdf.parse_doc(data)?
     let all = pdf.collect_pages(data,mut doc)?
     let ids = Vec.new<u64>()
@@ -15,18 +15,44 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, mut out: std.byte
     for id in ids { pages.push(all[id]) }
     let raw = std.bytes.Bytes.new()
     let ends = Vec.new<u64>()
-    pdf.extract_indexed(data,mut doc,pages,mut raw,mut ends,pdf.MAX_DOC_TEXT_DECODE,67108864)?
+    let spatial = Vec.new<pdf.SpatialPage>()
+    pdf.extract_spatial(data,mut doc,pages,mut raw,mut ends,pdf.MAX_DOC_TEXT_DECODE,67108864,options > 0,mut spatial)?
     if json {
         out.push_str("{\"totalPages\":")
         out.push_u64(all.len())
         out.push_str(",\"pages\":[")
     }
+    let header = ""
+    let footer = ""
+    if options > 8192 && ends.len() >= 3 {
+        let mut_start = 0u64
+        let top = 0u64
+        let bottom = 0u64
+        for j in 0..ends.len() {
+            let d = raw.view_of()[mut_start..ends[j]]
+            let value = std.text.from_utf8_lossy(d)
+            let t = value.trim()
+            let (first,last) = edges(t)
+            let bytes = std.bytes.of_str(t)
+            if j == 0 {
+                if first <= 256 { header = std.text.from_utf8_lossy(bytes[..first]) }
+                if bytes.len()-last <= 256 { footer = std.text.from_utf8_lossy(bytes[last..]) }
+            }
+            if std.bytes.eq(bytes[..first],header) { top += 1 }
+            if std.bytes.eq(bytes[last..],footer) { bottom += 1 }
+            mut_start = ends[j]+1
+        }
+        if top*3 < ends.len()*2 { header = "" }
+        if bottom*3 < ends.len()*2 { footer = "" }
+    }
+    let chunks = ChunkState { budget: if options > 8192 { options-8192 } else { options }, page: 1 }
     let recovered = false
     let start = 0u64
     for i in 0..ends.len() {
         let index = ids[i]+1
         let page = std.text.from_utf8_lossy(raw.view_of()[start..ends[i]]).trim()
         start = ends[i]+1
+        chunks.page = index
         if json {
             let (width,height) = pdf.page_size(data,mut doc,pages[i])?
             if i > 0 { out.push_byte(',') }
@@ -35,7 +61,8 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, mut out: std.byte
                 fail pdf.Error.LimitExceeded { what: "PDF JSON length" }
             }
             std.json.push_str(mut out,page)
-            if mode != 0 { render_page(page,mode,true,mut out)? }
+            if mode != 0 { render_page(cleaned(page,header,footer),mode,true,mut chunks,mut out)? }
+            if options > 0 { geometry(spatial[i],mut out)? }
             if page.is_empty() { out.push_str(",\"hasText\":false}") }
             else { out.push_str(",\"hasText\":true}") }
         } else if page.is_empty() {
@@ -43,11 +70,20 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, mut out: std.byte
         } else {
             recovered = true
             if mode == 0 { paragraph(mut out,page,0,false) }
-            else { render_page(page,mode,false,mut out)? }
+            else { render_page(page,mode,false,mut chunks,mut out)? }
         }
     }
     if json {
         out.push_byte(']')
+        if options > 0 {
+            let title = pdf.info_string(data,mut doc,"Title") catch { _ => "" }
+            let author = pdf.info_string(data,mut doc,"Author") catch { _ => "" }
+            out.push_str(",\"metadata\":{\"title\":")
+            std.json.push_str(mut out,title)
+            out.push_str(",\"author\":")
+            std.json.push_str(mut out,author)
+            out.push_byte('}')
+        }
         if mode != 0 {
             let tags = pdf.tagged_spans(data,mut doc,pages,ids) catch { _ => std.bytes.Bytes.new() }
             layout_guard(out.len()+tags.len()+32)?
@@ -75,7 +111,7 @@ priv fn page_result(data: [u8], selection: [u8], mode: i32, mut dst: [u8]) -> i3
     if selection.len() > 4096 { return -3 }
     let spec = std.text.from_utf8_lossy(selection)
     let out = std.bytes.Bytes.new()
-    read_pdf(data,spec,true,mode,mut out) catch {
+    read_pdf(data,spec,true,mode,0,mut out) catch {
         pdf.Error.InvalidPageRange { .. } => return -3,
         err => {
             if mode == 0 { return -2 }

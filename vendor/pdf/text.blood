@@ -33,6 +33,8 @@ priv struct TextState {
     priv has_on_line: bool,
     priv has_tm: bool,
     priv tm_y: f64,
+    priv positioned: bool = false,
+    priv anchor: u64 = 0,
     priv tm_x: f64 = 0.0,
     priv font_size: f64 = 12.0,
     priv tm_scale: f64 = 1.0,
@@ -105,9 +107,17 @@ pub fn extract_all_text_with_limits(
 // Record real page boundaries separately from arbitrary PDF string bytes.
 pub fn extract_indexed(data: [u8], mut doc: Doc, pages: [PageInfo],
     mut out: std.bytes.Bytes, mut ends: Vec<u64>, max_decode: u64, max_out: u64) fails { Error } {
+    let skip = Vec.new<SpatialPage>()
+    extract_spatial(data,mut doc,pages,mut out,mut ends,max_decode,max_out,false,mut skip)?
+}
+
+pub fn extract_spatial(data: [u8], mut doc: Doc, pages: [PageInfo],
+    mut out: std.bytes.Bytes, mut ends: Vec<u64>, max_decode: u64, max_out: u64,
+    locate: bool, mut spatial: Vec<SpatialPage>) fails { Error } {
     check_out_budget(out.len(), 0, max_out)?
+    if locate && pages.len() > 10000 { fail .LimitExceeded { what: "positioned pages" } }
     let remaining = max_decode
-    let res = TextResources {}
+    let res = TextResources { locate }
     let ops: Vec<ContentOp> = Vec.with_capacity(16)
     let tj: Vec<TjItem> = Vec.with_capacity(32)
     let combined = Vec.new<u8>()
@@ -279,6 +289,10 @@ pub fn extract_indexed(data: [u8], mut doc: Doc, pages: [PageInfo],
             }
         }
         check_out_budget(out.len(), 1, max_out)?
+        if locate {
+            spatial.push(move res.spatial)
+            res.spatial = SpatialPage {}
+        }
         ends.push(out.len())
         out.push_byte(12)
     }
@@ -293,6 +307,9 @@ priv const TEXT_RESOURCE_KEY_BYTES_LIMIT: str = "text resource dictionary key by
 /// searches, indirect-reference hops, and equal-length compared key bytes
 /// independently of the stream byte budgets, including on shared resources.
 priv struct TextResources {
+    priv locate: bool = false,
+    priv positions_left: u64 = 100000,
+    priv spatial: SpatialPage = SpatialPage {},
     priv maps: Vec<FontMap> = [],
     priv map_budget: u64 = 16777216,
     priv active: u64 = 0,
@@ -567,6 +584,7 @@ priv fn extract_page_text(
     max_out: u64,
 ) fails { Error } {
     check_out_budget(out.len(), 0, max_out)?
+    if res.locate && res.form_depth == 0 { rules(stream,mut res.spatial) catch { _ => res.spatial.truncated = true } }
     ops.clear(); tj.clear()
     let lex = Lexer.new(0, stream.len())
     let resource_name: Option<(u64, u64)> = .None
@@ -684,7 +702,7 @@ priv fn extract_page_text(
                         if kl == 2u64 && b == 'T' && stream[p + 1u64] == '*' {
                             if st.has_on_line { push_out_byte(mut out, '\n', max_out)?; st.has_on_line = false }
                         } else {
-                            dispatch_text_op(res,stream, p, kl, ops.view_of(), tj.view_of(), mut st, mut out, max_out)?
+                            dispatch_text_op(mut res,stream, p, kl, ops.view_of(), tj.view_of(), mut st, mut out, max_out)?
                         }
                         clear_op_state(mut ops, mut tj, mut in_top_arr, mut arr_start, mut resource_name)
                     }
@@ -794,7 +812,7 @@ priv fn extract_page_text(
                         st = begin_text(st,out.len(),stream,tok.start)
                     }
                 } else {
-                    dispatch_text_op(res,stream, tok.start, n, ops.view_of(), tj.view_of(), mut st, mut out, max_out)?
+                    dispatch_text_op(mut res,stream, tok.start, n, ops.view_of(), tj.view_of(), mut st, mut out, max_out)?
                     clear_op_state(mut ops, mut tj, mut in_top_arr, mut arr_start, mut resource_name)
                 }
             },
@@ -890,7 +908,7 @@ priv fn show_top_str(res: TextResources, stream: [u8], ops: [ContentOp], min_ops
 
 @inline(always)
 priv fn dispatch_text_op(
-    res: TextResources,
+    mut res: TextResources,
     stream: [u8],
     at: u64,
     n: u64,
@@ -914,6 +932,8 @@ priv fn dispatch_text_op(
     if n != 2 { return }
     let c1 = stream[at + 1]
     if c0 == 'T' {
+        let move_text = c1 == 'm' || c1 == 'd' || c1 == 'D' || c1 == '*'
+        if move_text && res.locate { position_run(mut res,st,out.view_of()) }
         mark_position(mut st,c1,ops,out.len())
         if c1 == 'f' && ops.len() > 0 && ops[ops.len()-1] is .Num(font) && font > 0.0 { st.font_size = font }
         if c1 == 'j' {
@@ -981,7 +1001,12 @@ priv fn dispatch_text_op(
                 }
             }
         }
+        if move_text {
+            st.anchor = out.len()
+            st.positioned = c1 != '*'
+        }
     } else if c0 == 'E' && c1 == 'T' {
+        if res.locate { position_run(mut res,st,out.view_of()) }
         finish_run(mut st,mut out,at+2)
         if st.has_on_line {
             push_out_byte(mut out, '\n', max_out)?
@@ -1021,7 +1046,16 @@ priv fn show_form(data: [u8], mut doc: Doc, mut res: TextResources, name: [u8], 
     let .Some(id) = text_entry(data,mut doc,mut res,forms,name)? else { return }
     let .Stream { dict,data_src: .Main,data_start,data_len } = arena_get(doc.arena,id) else { return }
     let .Some(kind) = text_entry(data,mut doc,mut res,dict,"Subtype")? else { return }
-    if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Form") { return }
+    if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Form") {
+        if res.locate && res.spatial.jpeg.len() < 1024 &&
+           obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Image") &&
+           text_entry(data,mut doc,mut res,dict,"Filter")? is .Some(filter) &&
+           obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),filter,"DCTDecode") &&
+           data_len >= 4 && data[data_start] == 255 && data[data_start+1] == 216 {
+            res.spatial.jpeg.push((data_start,data_len))
+        }
+        return
+    }
     if res.form_depth >= 8 || res.form_count >= 4096 { fail .LimitExceeded { what: "PDF forms" } }
     res.form_depth += 1
     res.form_count += 1

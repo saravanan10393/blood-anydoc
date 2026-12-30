@@ -61,16 +61,23 @@ priv fn sniff(data: [u8]) -> i32 {
 pub fn convert(data: [u8], kind: i32, mut dst: [u8]) -> i32 {
     let k = if kind == 0 { sniff(data) } else { kind }
     let out = std.bytes.Bytes.with_capacity(data.len())
-    let ok = try {
+    if !convert_into(data,k,mut out) {
+        if k < 1 || k > 18 { return -1 }
+        return -2
+    }
+    if out.len() > 67108864 { return -2 }
+    if out.len() <= dst.len() { let _ = std.slice.copy_bytes(mut dst,out) }
+    out.len().to_i32()
+}
+
+priv fn convert_into(data: [u8], k: i32, mut out: std.bytes.Bytes) -> bool {
+    try {
         if k == 1 { read_csv(data,mut out)? }
         else if k == 2 { read_rtf(data,mut out) }
         else if (k >= 3 && k <= 9) || k == 15 { office(data,k,mut out)? }
         else if k >= 11 && k <= 13 { legacy(data,k,mut out) }
         else if k == 14 { binary_book(data,mut out)? }
-        else if k == 10 || (k >= 16 && k <= 18) { read_pdf(data,"",false,if k == 10 { 0 } else { k-15 },mut out)?; out.len() > 0 }
-        else { return -1 }
+        else if k == 10 || (k >= 16 && k <= 18) { read_pdf(data,"",false,if k == 10 { 0 } else { k-15 },0,mut out)?; out.len() > 0 }
+        else { false }
     } catch { _ => false }
-    if !ok || out.len() > 67108864 { return -2 }
-    if out.len() <= dst.len() { let _ = std.slice.copy_bytes(mut dst,out) }
-    out.len().to_i32()
 }

@@ -1,0 +1,124 @@
+namespace anydoc
+
+priv fn distance(a: f64, b: f64) -> f64 {
+    if a > b { a-b } else { b-a }
+}
+
+priv fn direction(text: str) -> str {
+    let d = std.bytes.of_str(text)
+    for i in 0..d.len() {
+        if d[i] >= 214 && d[i] <= 219 { return "rtl" }
+        if (d[i] >= 'A' && d[i] <= 'Z') || (d[i] >= 'a' && d[i] <= 'z') { return "ltr" }
+    }
+    "neutral"
+}
+
+// Ruled cells retain their original boxes. Match each run's origin rather
+// than its approximate width. Overlapping boxes can share a run.
+priv fn lattice(page: pdf.SpatialPage, mut out: std.bytes.Bytes) fails { pdf.Error } {
+    out.push_str(",\"ruledCells\":[")
+    let count = 0u64
+    let boxes = page.rectangles
+    let runs = page.runs
+    if boxes.len() >= 2 && boxes.len()*runs.len() <= 2000000 {
+        for j in 0..boxes.len() {
+            let r = boxes[j]
+            let joined = false
+            for k in 0..boxes.len() {
+                let other = boxes[k]
+                if (distance(r.left,other.right)<1.0 || distance(r.right,other.left)<1.0) && distance(r.bottom,other.bottom)<1.0 {
+                    joined = true
+                    break
+                }
+            }
+            if !joined { continue }
+            if count > 0 { out.push_byte(',') }
+            count += 1
+            let x = r.left
+            let y = r.bottom
+            let x2 = r.right
+            let y2 = r.top
+            out.push_str("{\"bbox\":[$x,$y,$x2,$y2],\"runs\":[")
+            let inserted = false
+            for i in 0..runs.len() {
+                let run = runs[i]
+                if run.x >= x && run.x < x2 && run.y >= y && run.y < y2 {
+                    if inserted { out.push_byte(',') }
+                    inserted = true
+                    out.push_u64(i)
+                }
+            }
+            out.push_str("]}")
+            layout_guard(out.len())?
+        }
+    }
+    out.push_byte(']')
+}
+
+// Detect repeated x anchors in baseline order. The arrays index the runs
+// directly so downstream tools can highlight the original glyph positions.
+priv fn alignments(runs: [pdf.Run], mut out: std.bytes.Bytes) fails { pdf.Error } {
+    out.push_str(",\"alignedTables\":[")
+    let a = 0u64
+    let found = false
+    while a < runs.len() {
+        let b = a+1
+        while b < runs.len() && distance(runs[b].y,runs[a].y)<1.0 { b += 1 }
+        let width = b-a
+        if width < 2 || width > 64 { a = b; continue }
+        let end = b
+        while end+width <= runs.len() {
+            let ok = distance(runs[end].y,runs[end-1].y) >= 1.0
+            for c in 0..width {
+                if distance(runs[end+c].x,runs[a+c].x)>3.0 || distance(runs[end+c].y,runs[end].y)>1.0 { ok = false; break }
+                if c > 0 && runs[a+c].x < runs[a+c-1].x+8.0 { ok = false; break }
+            }
+            if !ok || (end+width < runs.len() && distance(runs[end+width].y,runs[end].y)<1.0) { break }
+            end += width
+        }
+        if end-a >= 3*width {
+            if found { out.push_byte(',') }
+            found = true
+            out.push_byte('[')
+            for i in a..end {
+                if (i-a)%width == 0 {
+                    if i > a { out.push_str("],") }
+                    out.push_byte('[')
+                } else { out.push_byte(',') }
+                out.push_u64(i)
+            }
+            out.push_str("]]")
+            layout_guard(out.len())?
+            a = end
+        } else { a = b }
+    }
+    out.push_byte(']')
+}
+
+priv fn geometry(page: pdf.SpatialPage, mut out: std.bytes.Bytes) fails { pdf.Error } {
+    out.push_str(",\"runs\":[")
+    for i in 0..page.runs.len() {
+        let r = page.runs[i]
+        let x = r.x
+        let y = r.y
+        let x2 = r.end_x
+        let y2 = y+r.size
+        let dir = direction(r.text)
+        layout_guard(out.len()+std.json.str_encoded_len(r.text)+256)?
+        if i > 0 { out.push_byte(',') }
+        out.push_str("{\"bbox\":[$x,$y,$x2,$y2],\"direction\":\"$dir\",\"text\":")
+        std.json.push_str(mut out,r.text)
+        out.push_byte('}')
+    }
+    out.push_str("],\"images\":[")
+    for j in 0..page.jpeg.len() {
+        let (offset,length) = page.jpeg[j]
+        if j > 0 { out.push_byte(',') }
+        out.push_str("{\"type\":\"image/jpeg\",\"offset\":$offset,\"length\":$length}")
+    }
+    out.push_byte(']')
+    if page.truncated { out.push_str(",\"geometryTruncated\":true") }
+    lattice(page,mut out)?
+    alignments(page.runs,mut out)?
+    layout_guard(out.len())?
+}

@@ -1,0 +1,91 @@
+namespace pdf
+
+// Local text-space extents for horizontal runs. Widths use a half-em
+// advance where a font width table is unavailable.
+pub struct Run {
+    pub x: f64
+    pub y: f64
+    pub size: f64
+    pub end_x: f64
+    pub text: str
+}
+
+@derive(Copy)
+pub struct Region {
+    pub left: f64
+    pub bottom: f64
+    pub right: f64
+    pub top: f64
+}
+
+pub struct SpatialPage {
+    pub runs: Vec<Run> = []
+    pub jpeg: Vec<(u64,u64)> = []
+    pub rectangles: Vec<Region> = []
+    pub truncated: bool = false
+}
+
+priv fn position_run(mut res: TextResources, st: TextState, d: [u8]) {
+    if !res.locate || st.anchor >= d.len() || !st.positioned { return }
+    if res.spatial.runs.len() >= 20000 || res.positions_left == 0 {
+        res.spatial.truncated = true
+        return
+    }
+    let size = st.font_size*st.tm_scale
+    if !(size > 0.0 && size < 10000.0 && f64_abs(st.tm_x) < 1000000.0 && f64_abs(st.tm_y) < 1000000.0) { return }
+    let text = std.text.from_utf8_lossy(d[st.anchor..]).trim()
+    if text.is_empty() { return }
+    let chars = 0u64
+    for c in std.bytes.of_str(text) { if (c & 192) != 128 { chars += 1 } }
+    res.positions_left -= 1
+    res.spatial.runs.push(Run { x: st.tm_x, y: st.tm_y, size, end_x: st.tm_x+size*chars.to_f64()*0.5, text: text.clone() })
+}
+
+// Record explicit rectangle operators only in stroked paths. Never read
+// operators out of text literals, inline image bytes or comments.
+priv fn rules(stream: [u8], mut page: SpatialPage) fails { Error } {
+    if stream.len() > 4194304 || std.bytes.find(stream,0,stream.len(),"re") == stream.len() { return }
+    let lex = Lexer.new(0,stream.len())
+    let args = [0.0f64;4]
+    let n = 0u64
+    let pending = Vec.new<Region>()
+    loop {
+        let tok = next_token(stream,mut lex)?
+        if tok.kind is .Eof { break }
+        if tok.kind is .Int(v) && n < 4 { args[n] = v.to_f64(); n += 1; continue }
+        if tok.kind is .Real && n < 4 { args[n] = parse_pdf_real(stream,tok.start,tok.end); n += 1; continue }
+        if tok.kind is .Kw {
+            let op = stream[tok.start..tok.end]
+            if std.bytes.eq(op,"BI") { return }
+            if n == 4 && std.bytes.eq(op,"re") {
+                let x = args[0]
+                let y = args[1]
+                let w = args[2]
+                let h = args[3]
+                if f64_abs(w) >= 4.0 && f64_abs(h) >= 4.0 && f64_abs(w) < 100000.0 && f64_abs(h) < 100000.0 &&
+                   f64_abs(x) < 1000000.0 && f64_abs(y) < 1000000.0 {
+                    if pending.len()+page.rectangles.len() >= 2048 { page.truncated = true; return }
+                    pending.push(Region { left: if w > 0.0 { x } else { x+w }, right: if w > 0.0 { x+w } else { x },
+                        bottom: if h > 0.0 { y } else { y+h }, top: if h > 0.0 { y+h } else { y } })
+                }
+            }
+            if std.bytes.eq(op,"S") || std.bytes.eq(op,"s") || std.bytes.eq(op,"B") || std.bytes.eq(op,"B*") {
+                for rect in pending { page.rectangles.push(rect) }
+                pending.clear()
+            } else if std.bytes.eq(op,"n") || std.bytes.eq(op,"f") || std.bytes.eq(op,"f*") { pending.clear() }
+        }
+        n = 0
+    }
+}
+
+pub fn info_string(data: [u8], mut doc: Doc, key: str) -> str fails { Error } {
+    let .Some((num,gen)) = doc.info_ref else { return "" }
+    if !xref_gen_matches(doc,num,gen) { return "" }
+    let id = get_obj(data,mut doc,num)?
+    let .Some(obj) = tag_attr(data,mut doc,id,key)? else { return "" }
+    let .Str(span) = arena_get(doc.arena,obj) else { return "" }
+    if span.len > 4096 { return "" }
+    let raw = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
+    if raw.contains("�") { return "" }
+    raw
+}

@@ -38,6 +38,13 @@ export function initSync(bytes) {
     }
   }
   return {
+    document: (data,format,{maxWords=256,stripHeaders=false}={}) => input(data,(p,n) => {
+      const id = formats.indexOf(format)
+      if(id<0) throw TypeError('Unsupported format')
+      if(!Number.isInteger(maxWords)||maxWords<1||maxWords>8192) throw RangeError('Expected 1–8192 words')
+      if(typeof stripHeaders!=='boolean') throw TypeError('stripHeaders must be boolean')
+      return JSON.parse(output(n,(q,size)=>e.document(p,n,id,maxWords,Number(stripHeaders),q,size)))
+    }),
     formatFromBytes: data => input(data,(p,n) => formats[e.detect(p,n)]),
     toMarkdownBytes: (data,format,{includeNotes=false,layout="raw"}={}) => input(data,(p,n) => {
       let id = formats.indexOf(format)
