@@ -5,6 +5,8 @@ namespace pdf
 priv struct FontMap {
     offset: u64
     width: u64
+    nastaliq: bool = false
+    adobe_arabic: bool = false
     chars: Map<u32,str>
 }
 

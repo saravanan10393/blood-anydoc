@@ -60,6 +60,40 @@ priv fn table_bands(d: [u8]) -> std.bytes.Bytes {
     let out = std.bytes.Bytes.new()
     let a = 0u64
     while a < d.len() {
+        let (next_row,values) = stacked_row(d,a,false,mut out)
+        if values >= 3 && values < 32 {
+            let (row3,n2) = stacked_row(d,next_row,false,mut out)
+            let (_,n3) = stacked_row(d,row3,false,mut out)
+            if values == n2 && values == n3 {
+                while a < d.len() {
+                    let (_,w) = stacked_row(d,a,false,mut out)
+                    if w != values { break }
+                    let (end,_) = stacked_row(d,a,true,mut out)
+                    a = end
+                }
+                continue
+            }
+        }
+        let (_,stop,n) = packed_fields(d,a)
+        if n > 0 {
+            let (_,second,n2) = packed_fields(d,stop+1)
+            let (_,_,n3) = packed_fields(d,second+1)
+            if n == n2 && n == n3 {
+                while a < d.len() {
+                    let (tab,b,w) = packed_fields(d,a)
+                    if w != n { break }
+                    out.push_bytes(d[a..tab])
+                    for i in tab+1..b {
+                        if d[i] <= 32 { continue }
+                        if d[i-1] <= 32 { out.push_byte(9) }
+                        out.push_byte(d[i])
+                    }
+                    if b < d.len() { out.push_byte(10) }
+                    a = b+1
+                }
+                continue
+            }
+        }
         let (_,next,width) = numeric_pair(d,a)
         if width > 0 {
             let (_,third,w2) = numeric_pair(d,next)
@@ -82,4 +116,77 @@ priv fn table_bands(d: [u8]) -> std.bytes.Bytes {
         a = b+1
     }
     out
+}
+
+// Some PDFs use one positioning operator for multiple numeric cells.
+// Require three consecutive labels with matching numeric field counts.
+// A space in a currency amount or date alone is insufficient evidence.
+priv fn packed_fields(d: [u8], a: u64) -> (u64,u64,u64) {
+    if a >= d.len() { return (a,a,0) }
+    let b = std.bytes.find_byte(d,a,d.len(),10)
+    if b-a > 2048 { return (b,b,0) }
+    let tab = std.bytes.find_byte(d,a,b,9)
+    if tab <= a || tab == b || tab-a > 120 { return (b,b,0) }
+    let named = false
+    for c in d[a..tab] {
+        if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { named = true }
+    }
+    if !named { return (b,b,0) }
+    let fields = 0u64
+    let inside = false
+    let split = false
+    for i in tab+1..b {
+        let c = d[i]
+        if c == 9 || c == 32 {
+            if inside && c == 32 && i+1 < b && d[i+1] != 9 { split = true }
+            inside = false
+        } else {
+            if !inside { fields += 1 }
+            if (c < 48 || c > 57) && c != 45 && c != 44 && c != 46 && c != 37 &&
+               c != 40 && c != 41 && c != 226 && c != 128 && c != 147 && c != 148 { return (b,b,0) }
+            inside = true
+        }
+    }
+    (tab,b,if split && fields >= 3 && fields <= 32 { fields } else { 0u64 })
+}
+
+// A label followed by a vertical sequence of numeric values. Blank
+// separators are ignored only inside a confirmed repeating block.
+priv fn stacked_row(d: [u8], a: u64, emit: bool, mut out: std.bytes.Bytes) -> (u64,u64) {
+    if a >= d.len() { return (a,0) }
+    let label = std.bytes.find_byte(d,a,d.len(),10)
+    if label-a > 100 { return (a,0) }
+    let name = false
+    let end = label
+    while end > a && d[end-1] <= 32 { end -= 1 }
+    for c in d[a..end] {
+        if c == 9 { return (a,0) }
+        if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { name = true }
+    }
+    if !name || std.bytes.eq(d[a..end],"NA") { return (a,0) }
+    if emit { out.push_bytes(d[a..end]) }
+    let n = 0u64
+    let next = label+1
+    while next < d.len() && next-a < 1024 && n < 32 {
+        let b = std.bytes.find_byte(d,next,d.len(),10)
+        if b-next > 32 { break }
+        let x = next
+        let y = b
+        while x < y && d[x] <= 32 { x += 1 }
+        while y > x && d[y-1] <= 32 { y -= 1 }
+        if x < y {
+            let digit = false
+            let numeric = true
+            for c in d[x..y] {
+                if c >= 48 && c <= 57 { digit = true }
+                else if c != 46 && c != 44 && c != 45 && c != 37 { numeric = false }
+            }
+            if !(numeric && digit) && !std.bytes.eq(d[x..y],"NA") { break }
+            if emit { out.push_byte(9); out.push_bytes(d[x..y]) }
+            n += 1
+        }
+        next = b+1
+    }
+    if emit && next <= d.len() { out.push_byte(10) }
+    (next,n)
 }

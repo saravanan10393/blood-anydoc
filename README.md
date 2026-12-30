@@ -6,7 +6,7 @@ Release candidate for a document-to-Markdown port of [Firecrawl AnyDoc](https://
 
 **Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. The structured API includes retrieval chunks, PDF geometry, JPEG references and a Python binding. OCR and encrypted PDF support are excluded. This is an independent port.
 
-See the [current production assessment](evaluation/release/README.md) before deploying. In 0.2.0-rc.2, all 10,032 source PDFs parsed, 186 were empty and overall token recall reached 96.99%. The separate real-world RTL benchmark reached 84.91% reference token recall, with significant uncertainty on Urdu documents. The [developer guide](DEVELOPERS.md#layout-and-quality) covers table and column modes, glyph confidence, chart data, speaker notes, worker deadlines and memory limits.
+See the [current production assessment](evaluation/release/README.md) before deploying. On the current development build, all 10,032 source PDFs parsed, 186 were empty and overall token recall reached 97.29%. The separate real-world RTL benchmark reached 84.30% reference token recall, with significant uncertainty on Urdu documents. The [developer guide](DEVELOPERS.md#layout-and-quality) covers table and column modes, glyph confidence, chart data, speaker notes, worker deadlines and memory limits.
 
 ## Structured extraction
 

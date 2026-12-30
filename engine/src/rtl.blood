@@ -170,7 +170,16 @@ priv fn question(cp: u32) -> bool {
 // presentation forms. Count only whole words and require a margin.
 // Never substitute the words themselves.
 priv fn persian_vote(word: [u8]) -> i32 {
-    if word.len() < 4 || word.len() > 8 { return 0 }
+    // Repeated Farsi yeh and the productive plural suffix -gân
+    // give short headings evidence even without function words.
+    let n = word.len()
+    if n >= 8 {
+        if std.bytes.eq(word[..4],"یی") && !std.bytes.eq(word[n-4..],"یی") { return 2 }
+        if std.bytes.eq(word[n-4..],"یی") && !std.bytes.eq(word[..4],"یی") { return -2 }
+        if std.bytes.eq(word[..6],"ناگ") { return 1 }
+        if std.bytes.eq(word[n-6..],"گان") { return -1 }
+    }
+    if n < 4 || n > 8 { return 0 }
     if std.bytes.eq(word,"این") || std.bytes.eq(word,"از") || std.bytes.eq(word,"به") ||
        std.bytes.eq(word,"که") || std.bytes.eq(word,"را") || std.bytes.eq(word,"است") ||
        std.bytes.eq(word,"برای") || std.bytes.eq(word,"های") { return -1 }
@@ -342,12 +351,48 @@ priv fn rtl_cell(d: [u8], order: i32, evidence: Evidence, mut report: OrderRepor
     }
 }
 
+// A floating Arabic vowel can be painted as a line on its own. Rejoin
+// only when directly surrounded by Arabic glyphs, without crossing a
+// page, tab, blank line or adjacent Latin text.
+priv fn mark_bridge(d: [u8], i: u64) -> bool {
+    if i < 2 || i+4 >= d.len() || d[i] != 10 || d[i+1] != 217 ||
+       d[i+2] < 139 || d[i+2] > 159 || d[i+3] != 10 { return false }
+    let left = i-1
+    while left > 0 && (d[left] & 192) == 128 { left -= 1 }
+    let (l,_) = rtl_decode(d,left)
+    let (r,_) = rtl_decode(d,i+4)
+    let a = rtl_floor(RTL_FORM,l)
+    let b = rtl_floor(RTL_FORM,r)
+    (RTL_FORM[a] == l || (l >= 1568 && l <= 1791)) &&
+    (RTL_FORM[b] == r || (r >= 1568 && r <= 1791)) &&
+    bidi_class(l) == 2 && bidi_class(r) == 2
+}
+
 priv fn logical_pdf(text: str, order: i32, mut report: OrderReport) -> str fails { pdf.Error } {
     if order == 1 { return text.clone() }
     let d = std.bytes.of_str(text)
     let possible = false
     for c in d { if (c >= 214 && c <= 223) || c >= 239 || c == 224 { possible = true; break } }
     if !possible { return text.clone() }
+    if order != 2 && std.bytes.find_byte(d,0,d.len(),217) < d.len() {
+        let joined = std.bytes.Bytes.new()
+        let start = 0u64
+        for j in 0..d.len() {
+            if mark_bridge(d,j) {
+                joined.push_bytes(d[start..j])
+                joined.push_bytes(d[j+1..j+3])
+                start = j+4
+            }
+        }
+        if start > 0 {
+            joined.push_bytes(d[start..])
+            return logical_lines(joined,order,mut report)?
+        }
+    }
+    logical_lines(d,order,mut report)?
+}
+
+priv fn logical_lines(d: [u8], order: i32, mut report: OrderReport) -> str fails { pdf.Error } {
     let evidence = if order == 0 { page_evidence(d) } else { Evidence {} }
     let out = std.bytes.Bytes.new()
     let a = 0u64

@@ -288,3 +288,39 @@ const persian='این برای شما است که به خانه می‌روید'
 assert.equal(pdfPages(unicodePage(persian),{rtl:'auto'}).pages[0].text,persian)
 assert.equal(pdfPages(unicodePage('تسا امش یارب نیا'),{rtl:'auto'}).pages[0].text,'این برای شما است')
 assert.equal(contentText('(A) Tj /Span << /ActualText (B) >> BDC 0 -20 Td (x) Tj EMC'),'A\nB')
+
+// Stepped Nastaliq glyphs belong to the same word. A full line move
+// still separates rows, and a Latin identifier retains internal order.
+const stairMap='3 beginbfchar <0001> <06BA> <0002> <06CC> <0003> <0645> endbfchar'
+const stair=sample('BT /F1 12 Tf 1 0 0 -1 50 20 Tm <0001> Tj 6 10 Td <0002> Tj 4 -10 Td <0003> Tj 0 15 Td <000100020003> Tj ET',
+  '<< /Type /Font /BaseFont /ABCDEF+NotoNastaliqUrdu-Regular /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>',
+  ['<< /Length '+stairMap.length+' >>\nstream\n'+stairMap+'\nendstream'])
+assert.equal(pdfPages(stair,{rtl:'auto'}).pages[0].text,'میں\nمیں')
+for (const [paint,expected] of [
+  ['ںیم PDF-23 ںیہ','ہیں PDF-23 میں'],
+  ['ییوگدمآ شوخ هتسب\nناگدنهانپ','بسته خوش آمدگویی\nپناهندگان'],
+  ['ﺎ\nً\nﻴﻣﺎﺤﻣ','محامياً'],
+  ['A\nً\nB','A\nً\nB']
+]) {
+  const bytes=unicodePage(paint)
+  assert.equal(pdfPages(bytes,{rtl:'auto'}).pages[0].text,expected)
+  assert.equal(pdfPages(bytes,{rtl:'preserve'}).pages[0].text,paint)
+}
+for (const sep of ['\t','\n']) {
+  const source=['East','West','South'].map(s=>s+sep+['12','24','36'].join(sep==='\t'?' ':sep)).join('\n')
+  const table=pdfPages(unicodePage(source),{layout:'auto'}).pages[0].tables[0]
+  assert.deepEqual(table[1],['West','12','24','36'])
+}
+
+// A displaced first component must not change the line origin when
+// an Urdu word is split between runs on the same physical baseline.
+const splitStair=sample('BT /F1 12 Tf 1 0 0 -1 40 20 Tm <0001> Tj ET BT /F1 12 Tf 1 0 0 -1 45 20 Tm 2 4 Td <0002> Tj 3 -4 Td <0003> Tj ET',
+  '<< /Type /Font /BaseFont /ABCDEF+NotoNastaliqUrdu-Regular /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>',
+  ['<< /Length '+stairMap.length+' >>\nstream\n'+stairMap+'\nendstream'])
+assert.equal(pdfPages(splitStair,{rtl:'auto'}).pages[0].text,'میں')
+const ligatureMap='3 beginbfchar <01> <06360631> <02> <0627> <03> <0628> endbfchar'
+const ligature=sample('BT /F1 12 Tf 10 20 Td <030201> Tj ET',
+  '<< /Type /Font /BaseFont /ABCDEF+AdobeArabic-Regular /Subtype /Type1 /ToUnicode 6 0 R >>',
+  ['<< /Length '+ligatureMap.length+' >>\nstream\n'+ligatureMap+'\nendstream'])
+assert.equal(pdfPages(ligature,{rtl:'visual-rtl'}).pages[0].text,'ضراب')
+console.log('Stepped Nastaliq, mixed identifiers, Arabic marks and repeated numeric rows passed.')

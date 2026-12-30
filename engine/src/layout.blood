@@ -67,7 +67,7 @@ priv fn quality(d: [u8], mut out: std.bytes.Bytes) {
 // mode 1 auto, 2 prefer columns, 3 prefer tables. Only contiguous
 // equal-width bands are eligible. Headings and footers stay in place.
 priv fn render_page(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
-    if mode != 2 && (std.bytes.find_byte(d,0,d.len(),9) < d.len() || std.bytes.find(d,0,d.len(),"....") < d.len()) {
+    if mode != 2 && (std.bytes.find_byte(d,0,d.len(),10) < d.len() || std.bytes.find_byte(d,0,d.len(),9) < d.len() || std.bytes.find(d,0,d.len(),"....") < d.len()) {
         let joined = table_bands(d)
         render_bands(joined,mode,json,mut chunks,mut out)?
     } else { render_bands(d,mode,json,mut chunks,mut out)? }

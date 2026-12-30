@@ -105,6 +105,10 @@ On PDF JSON pages, `rtlReordered` indicates visual recovery ran, `rtlPageInferen
 
 The zero-import Blood module uses Unicode 15.1 bidirectional classes, marks, mirrors and selective presentation-form decompositions. Regenerate with `python3 tools/rtl_data.py /path/to/ucd` using an extracted Unicode 15.1 UCD. See [Unicode terms](UNICODE-LICENSE.txt). Each line and tab-separated cell is independent. Cells over 65,536 UTF-8 bytes and cells with explicit bidi controls retain their sequence. The inverse heuristic cannot reconstruct arbitrary visual permutations, missing glyph mappings, vertical writing or ambiguous paragraph bases. It does not implement a full Unicode display engine. See [evaluation](evaluation/RTL.md).
 
+For Nastaliq, the parser uses the initial text matrix to group adjacent runs with displaced glyph components. It recognizes Nastaliq and Nastaleeq in PDF font names. Arabic marks painted on their own line between Arabic letters can rejoin the word during automatic or visual recovery. The decoder expands two-letter ligatures in legacy Adobe Arabic Type 1 fonts in paint order. These are heuristics. Check for U+FFFD replacement characters, especially when a subset font maps glyphs to zero. Changing the order cannot restore missing Unicode. Verify mixed identifiers, dates and amounts against the rendered page before indexing or automating decisions.
+
+Automatic tables can include recurring rows of numeric fields packed into one tab stop or painted vertically after row labels. These rules require at least three rows of the same width. Review merged headers and multi-line labels against the original.
+
 Native Office and CSV readers keep logical Unicode text. RTF supports Unicode escapes, directional marks and declared Windows-1255 and Windows-1256 encodings. Font-specific legacy encodings can still need a mapping. No OCR runs.
 
 ## Release candidate 2

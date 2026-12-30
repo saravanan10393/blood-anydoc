@@ -92,10 +92,15 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
         if !st.has_tm { return }
         st.previous = pos
         st.previous.x = st.tm_x
-        st.previous.y = st.tm_y
+        st.previous.y = if st.nastaliq { pos.y } else { st.tm_y }
         if !prev.valid || !prev.flipped || a < 2 || out.byte(a-1) != 10 ||
            f64_abs(pos.y-prev.y) > 0.5 || pos.x <= prev.x || pos.x-prev.x > 1.5*st.font_size { return }
-        if out.byte(a-2) == 32 || out.byte(a) == 32 || (a >= 3 && out.byte(a-3) == 194 && out.byte(a-2) == 160) ||
+        // A style change can split a Nastaliq word across text objects.
+        // Join only adjacent Arabic runs within a single glyph advance.
+        let connected = st.nastaliq && pos.x-prev.x <= st.font_size &&
+            a >= 3 && out.byte(a-3) >= 216 && out.byte(a-3) <= 219 &&
+            out.byte(a) >= 216 && out.byte(a) <= 219
+        if connected || out.byte(a-2) == 32 || out.byte(a) == 32 || (a >= 3 && out.byte(a-3) == 194 && out.byte(a-2) == 160) ||
             (end-a >= 2 && out.byte(a) == 194 && out.byte(a+1) == 160) {
             let buf = out.slice_mut(a-1,end)
             for j in 1..buf.len() { buf[j-1] = buf[j] }
@@ -128,7 +133,8 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
     if backwards && !rtl { return }
     let gap = if backwards { prev.x-pos.x-size*chars.to_f64()*0.5 }
         else { pos.x-prev.x-size*prev_chars.to_f64()*0.5 }
-    let tight = rtl && chars == 1 && prev_chars == 1 && gap <= size*0.35
+    let tight = chars == 1 && prev_chars == 1 && gap <= size*0.35 &&
+        (rtl || (!backwards && prev.scale > 1.0 && pos.scale > 1.0 && left < 128 && right < 128))
     let punct = right == ',' || right == '.' || right == ';' || right == ':' ||
                 right == ')' || right == '!' || right == '?' || left == '(' || left == '-'
     if gap > size*2.0 || (left > 32 && right > 32 && !punct && !tight) {

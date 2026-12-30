@@ -38,6 +38,7 @@ priv struct TextState {
     priv singles: u64 = 0,
     priv replacement: bool = false,
     priv reversed: bool = false,
+    priv nastaliq: bool = false,
     priv tm_x: f64 = 0.0,
     priv font_size: f64 = 12.0,
     priv tm_scale: f64 = 1.0,
@@ -413,6 +414,15 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         if res.map_budget < 64+decoded.len() { fail .LimitExceeded { what: "font map input" } }
         res.map_budget -= 64+decoded.len()
         let parsed = parse_map(decoded,data_start,width,mut res.map_budget)?
+        if text_entry(data,mut doc,mut res,font,"BaseFont")? is .Some(base) {
+            if arena_get(doc.arena,base) is .Name(span) && span.len <= 256 {
+                let label = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
+                let name = std.bytes.of_str(label)
+                parsed.nastaliq = std.bytes.find(name,0,name.len(),b"Nastaliq") < name.len() ||
+                    std.bytes.find(name,0,name.len(),b"Nastaleeq") < name.len()
+                parsed.adobe_arabic = width == 1 && std.bytes.find(name,0,name.len(),b"AdobeArabic") < name.len()
+            }
+        }
         if parsed.chars.len() > 0 || width == 2 {
             res.maps.push(move parsed)
             res.active = res.maps.len()
@@ -487,6 +497,21 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
             res.maps.push(type1_map(decoded,data_start))
             res.active = res.maps.len()
             return
+        }
+        // Some older TrueType subsets retain ordinary text codes but
+        // set the Symbolic flag and omit Encoding. Limit the fallback to
+        // known Latin families with an ASCII repertoire starting at space.
+        if enc is .None && text_entry(data,mut doc,mut res,descriptor,"FontFile2")? is .Some(_) &&
+           text_entry(data,mut doc,mut res,font,"FirstChar")? is .Some(fc) &&
+           arena_get(doc.arena,fc) is .Int(first) && first == 32 &&
+           text_entry(data,mut doc,mut res,font,"BaseFont")? is .Some(base) &&
+           arena_get(doc.arena,base) is .Name(span) && span.len <= 256 {
+            let label = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
+            let name = std.bytes.of_str(label)
+            let a = if name.len() > 7 && name[6] == 43 { 7u64 } else { 0u64 }
+            for family in ["ArialMT","Arial-BoldMT","Arial-ItalicMT","TimesNewRomanPSMT","TimesNewRomanPS-BoldMT","Helvetica","Helvetica-Bold"] {
+                if std.bytes.eq(name[a..],family) { res.active = 4294967294; return }
+            }
         }
         for key in ["FontFile", "FontFile2", "FontFile3"] {
             if text_entry(data, mut doc, mut res, descriptor, key)? is .Some(_) {
@@ -940,8 +965,24 @@ priv fn emit_str_slice(res: TextResources, stream: [u8], kind: StrKind, start: u
             else { std.bytes.load_u16_be(bytes.view_of(),2*i).to_u32() }
         let value = map.chars.get(code) ?? "�"
         check_out_budget(out.len(),value.len(),max_out)?
+        // In legacy Adobe Arabic Type 1 subsets, glyphs are placed
+        // visually but the two letters of each ligature map logically.
+        // Expand the pair in paint order before the line is reordered.
+        if map.adobe_arabic && value.len() == 4 {
+            let d = std.bytes.of_str(value)
+            if arabic_pair_letter(d,0) && arabic_pair_letter(d,2) {
+                out.push_bytes(d[2..])
+                out.push_bytes(d[..2])
+                continue
+            }
+        }
         out.push_str(value)
     }
+}
+
+priv fn arabic_pair_letter(d: [u8], i: u64) -> bool {
+    (d[i] == 216 && d[i+1] >= 161 && d[i+1] <= 186) ||
+    (d[i] == 217 && d[i+1] >= 129 && d[i+1] <= 138)
 }
 
 priv fn emit_raw(stream: [u8], kind: StrKind, start: u64, end: u64, mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
@@ -1009,7 +1050,14 @@ priv fn dispatch_text_op(
     if c0 == 'T' {
         let move_text = c1 == 'm' || c1 == 'd' || c1 == 'D' || c1 == '*'
         if move_text && res.locate { position_run(mut res,st,out.view_of()) }
-        mark_position(mut st,c1,ops,out.len())
+        if c1 == 'f' || c1 == 'm' {
+            st.nastaliq = res.active > 0 && res.active <= res.maps.len() && res.maps[res.active-1].nastaliq
+        }
+        // A sloped glyph can start with an offset dot and end with a
+        // displaced component. Align runs on the original text matrix.
+        if !(st.nastaliq && st.pos.flipped && st.pos.valid && (c1 == 'd' || c1 == 'D')) {
+            mark_position(mut st,c1,ops,out.len())
+        }
         if c1 == 'f' && ops.len() > 0 && ops[ops.len()-1] is .Num(font) && font > 0.0 { st.font_size = font }
         if c1 == 'j' {
             show_top_str(res,stream, ops, 1, mut st, mut out, max_out)?
@@ -1037,7 +1085,8 @@ priv fn dispatch_text_op(
                 if ops[ops.len() - 2] is .Num(tx) && ops[ops.len() - 1] is .Num(ty) {
                     st.tm_x += tx*st.tm_scale
                     st.tm_y += ty*st.tm_scale
-                    if st.replacement || (st.reversed && f64_abs(ty) < 0.7*st.font_size) {
+                    let stepped = st.nastaliq
+                    if st.replacement || ((st.reversed || stepped) && f64_abs(ty) < (if stepped { 0.95 } else { 0.7 })*st.font_size && (!stepped || f64_abs(tx) < 2.0*st.font_size)) {
                         // A single marked glyph can be composed from pieces
                         // drawn on several baselines (e.g. Nastaliq).
                         st.anchor = out.len()
@@ -1045,7 +1094,7 @@ priv fn dispatch_text_op(
                         return
                     }
                     let single = st.positioned && out.len() > st.anchor &&
-                        out.len()-st.anchor <= 4 && tx <= 1.1*st.font_size && f64_abs(ty) <= 0.1
+                        out.len()-st.anchor <= 4 && tx <= (if st.pos.flipped { 1.5 } else { 1.1 })*st.font_size && f64_abs(ty) <= 0.1
                     if single {
                         for j in st.anchor+1..out.len() {
                             if (out.byte(j) & 192) != 128 { single = false }
@@ -1062,10 +1111,19 @@ priv fn dispatch_text_op(
                         // every glyph, its advance is not an inter-word gap.
                         let advance = single && (st.singles >= 2 || st.pos.flipped ||
                             (res.active > 0 && res.active < 4294967291 && res.maps[res.active-1].width == 2))
+                        // Td is relative to the start of the preceding chunk.
+                        // Only the residual distance can be a column gap.
+                        let count = 0u64
+                        if st.positioned && st.anchor < out.len() {
+                            for j in st.anchor..out.len() {
+                                if (out.byte(j) & 192) != 128 { count += 1 }
+                            }
+                        }
                         let last = out.byte(out.len() - 1)
-                        if tx > 3.0*st.font_size {
+                        let residual = tx - 0.48*count.to_f64()*st.font_size
+                        if residual > 2.6*st.font_size {
                             push_out_byte(mut out,9,max_out)?
-                        } else if !advance && last != ' ' && last != '\n' {
+                        } else if !advance && last != ' ' && last != '\n' && !(count >= 2 && st.tm_scale > 1.0 && residual < 0.13*st.font_size) {
                             push_out_byte(mut out, ' ', max_out)?
                         }
                     }
