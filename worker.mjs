@@ -1,5 +1,5 @@
 import { initSync } from './index.mjs'
-const ready = fetch('./dist/anydoc.wasm').then(r=>r.arrayBuffer()).then(initSync)
+const ready = fetch('./docs/anydoc.wasm').then(r=>r.arrayBuffer()).then(initSync)
 self.onmessage = async ({data:file}) => {
   try {
     if (file.size > 32*1024*1024) throw Error('Choose a file under 32 MiB')

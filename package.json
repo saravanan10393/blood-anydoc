@@ -7,6 +7,8 @@
     "test": "node tests/test.mjs",
     "bench": "node tests/compare.mjs tests --bench",
     "compare": "node tests/compare.mjs",
-    "build": "./build.sh"
-  }
+    "build": "./build.sh",
+    "site": "node bundle.mjs"
+  },
+  "name": "blood-anydoc"
 }

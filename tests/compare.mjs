@@ -2,7 +2,7 @@ import { readFileSync as read, readdirSync } from 'node:fs'
 import { initSync } from '../index.mjs'
 import { initSync as rustInit, toMarkdownBytes as rust } from '@firecrawl/anydoc-wasm'
 rustInit({ module: read('node_modules/@firecrawl/anydoc-wasm/anydoc_wasm_bg.wasm') })
-const wasm = read('dist/anydoc.wasm')
+const wasm = read('docs/anydoc.wasm')
 const blood = initSync(wasm).toMarkdownBytes
 const root = process.argv[2] || 'tests'
 const benchmark = process.argv.includes('--bench')

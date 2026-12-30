@@ -1,53 +1,107 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AnyDoc / Blood Wasm</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<title>Blood AnyDoc — Local document to Markdown studio</title>
+<meta name="description" content="Convert Office documents, EPUB, PDF and more to Markdown locally with Blood and WebAssembly. Try sample files and compare timings with AnyDoc.">
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:4vh 5vw;background:#f7f6f1;color:#202224;font:16px/1.5 system-ui}
-header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-header{border-bottom:1px solid #cac8bf;padding-bottom:20px;font-weight:700}
-b{color:#ab3027}small,output{font:13px monospace;color:#626460}
-h1{font-size:clamp(36px,6vw,64px);letter-spacing:-.055em;line-height:1.1;margin:7vh 0 16px}
-p{max-width:650px;color:#565855}
-section{border:1px dashed #aaa79f;border-radius:12px;padding:28px;background:#fffefa;margin:32px 0}
-button,a{border:0;border-radius:7px;font:600 15px system-ui;padding:12px 19px;background:#a92e23;color:white;cursor:pointer;text-decoration:none}
-button:hover,a:hover{background:#82261f}button:disabled{opacity:.5}
-a{background:#242724}pre{min-height:28vh;max-height:48vh;overflow:auto;padding:22px;border-radius:10px;border:1px solid #dddcd5;background:white;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
-</style></head><body>
-<header><span><b>◩</b> AnyDoc</span><small>Blood / WebAssembly</small></header>
-<h1>Document to Markdown</h1>
-<p>Convert a file locally in this tab. This experimental port can miss content or formatting. Check the result against your original.</p>
-<section id="drop"><div><strong id="name">Drop a document here</strong><br><small>Office, OpenDocument, EPUB, RTF, CSV or simple PDF · 32 MiB max</small></div>
-<input id="file" type="file" hidden><button id="choose">Choose file</button></section>
-<nav><output id="status">Ready</output><a id="save" hidden>Download .md</a></nav>
-<pre id="preview" aria-label="Markdown output">Your Markdown will appear here.</pre>
-<script type="module">
-const el = id => document.getElementById(id)
-let worker
-function run(file) {
-  if (!file) return
-  worker?.terminate()
-  worker = new Worker('./worker.mjs',{type:'module'})
-  el('name').textContent = file.name
-  el('status').textContent = 'Converting…'
-  el('preview').textContent = ''
-  const save = el('save')
-  if(save.href) URL.revokeObjectURL(save.href)
-  save.hidden = true
-  worker.onerror = () => { el('status').textContent = 'Could not start the conversion worker.' }
-  worker.onmessage = ({data}) => {
-    worker.terminate()
-    if(data.error) { el('status').textContent = data.error; return }
-    el('status').textContent = data.ms.toFixed(2)+' ms conversion · '+data.markdown.length.toLocaleString()+' characters'
-    el('preview').textContent = data.markdown.slice(0,100000)+(data.markdown.length>100000?'\n… Preview truncated. Download for the complete result.':'')
-    save.href = URL.createObjectURL(new Blob([data.markdown],{type:'text/markdown'}))
-    save.download = file.name+'.md'
-    save.hidden = false
-  }
-  worker.postMessage(file)
-}
-el('choose').onclick = () => el('file').click()
-el('file').onchange = e => { run(e.target.files[0]); e.target.value='' }
-el('drop').ondragover = e => e.preventDefault()
-el('drop').ondrop = e => { e.preventDefault(); run(e.dataTransfer.files[0]) }
-</script></body></html>
+:root{color-scheme:dark;--red:#ff635c;--ink:#f7f5f2;--muted:#aaa9b2;--line:#313136;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#0c0c0e;font:15px/1.55 system-ui,sans-serif}
+main,header,footer{max-width:1200px;width:91%;margin:auto}
+header,nav,.inline,.tools,.name,.pair,footer{display:flex;align-items:center;gap:16px}
+header,footer,.pair,.tools{justify-content:space-between}
+header{height:76px;border-bottom:1px solid var(--line)}
+.name{font-weight:730;letter-spacing:-.8px;font-size:21px;gap:9px}.name svg{width:26px;height:33px}
+a{color:inherit;text-decoration:none}nav{gap:26px;color:#c5c4cc;font-size:14px}nav a:hover,footer a:hover{color:var(--red)}
+button,select,.btn{color:var(--ink);font:600 13px system-ui,sans-serif;padding:10px 14px;background:#202024;border:1px solid #38383d;border-radius:8px;cursor:pointer}
+button:hover,.btn:hover,select:hover{background:#303036}button:disabled{cursor:default;opacity:.45}
+:focus-visible{outline:2px solid #ff9d95;outline-offset:4px}a[hidden]{display:none}
+.hero{position:relative;padding:62px 0 52px;isolation:isolate}
+#art{position:absolute;right:0;height:100%;width:40%;top:0;z-index:-1;background:radial-gradient(ellipse,#ff342b18,transparent 70%)}
+h1,h2,p{margin:0}h1{font-size:clamp(46px,6vw,84px);line-height:1.02;letter-spacing:-.065em;font-weight:650;margin:17px 0 22px}
+em{color:var(--red);font-style:normal}p{color:var(--muted);max-width:640px;line-height:1.65}.hero p{font-size:17px;max-width:57%}
+.micro,small,output,code,pre,.speed{font-family:var(--mono)}
+.micro{font-size:11px;text-transform:uppercase;letter-spacing:.12em;font-weight:600;color:var(--muted)}
+.live{display:inline-block;width:7px;height:7px;border-radius:50%;background:#75d6ad;box-shadow:0 0 12px #75d6ad70;margin-right:7px}
+.studio{display:grid;grid-template-columns:40% 60%;border:1px solid #38383d;border-radius:17px;background:#151518;overflow:hidden;box-shadow:0 15px 60px #0003}
+section{min-width:0;scroll-margin-top:24px}
+.tools{padding:0 22px;height:66px;border-bottom:1px solid var(--line);gap:8px}
+.tools strong{font-size:14px;letter-spacing:-.2px}.tools .inline{gap:7px}
+.tools button,.tools .btn{font-size:12px;padding:7px 11px}
+.pad{padding:20px}.output{background:#111114;border-left:1px solid var(--line);display:flex;flex-direction:column}
+#drop{display:flex;align-items:center;justify-content:center;gap:11px;flex-direction:column;border:1px dashed #594142;background:linear-gradient(150deg,#241a1c,#191719);border-radius:12px;padding:30px 12px;text-align:center}
+#drop.hover{border-color:var(--red);background:#33191c}
+#drop svg{color:var(--red);width:34px}
+#drop small{color:#b1adb1;font-size:11px}
+.primary{background:#ff625a;color:#240706;font-weight:700;border:none;padding:11px 20px}
+.primary:hover{background:#ff867b}
+.samples{margin-top:22px;display:flex;gap:7px;flex-wrap:wrap}.samples .micro{width:100%;margin-bottom:4px}
+.samples button{font:12px var(--mono);padding:7px 10px}
+.samples button.active{border-color:#9b4645;color:#ff9389;background:#351f21}
+#preview{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;padding:24px;line-height:1.85;font-size:14px;color:#e0dde3;flex:1;height:300px;max-height:340px;overflow:auto;min-width:0}
+#bar{border-top:1px solid var(--line);padding:13px 20px;font:12px var(--mono);color:var(--muted);flex-wrap:wrap;gap:8px;margin-top:auto}
+#name{max-width:100%;overflow-wrap:anywhere}#status{color:#81dab0}
+.note{font-size:13px;margin:15px 0;max-width:100%}
+.lower{padding:64px 0 36px}h2{font-size:clamp(32px,4vw,46px);letter-spacing:-.05em;line-height:1.15;font-weight:620;margin:10px 0 18px}
+.chart,pre.code{margin-top:24px;border:1px solid var(--line);border-radius:14px;padding:26px;background:#151518}
+.speed{font-size:32px;color:var(--red);font-weight:600}.track{height:10px;background:#29292e;border-radius:3px;overflow:hidden;margin:8px 0 20px}.track div{height:100%;background:#8a8a95}.track #fast{background:var(--red)}
+.chart .pair{flex-wrap:wrap}.chart .label{margin-top:17px;font-size:14px}
+.code{color:#f8c4bd;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+footer{border-top:1px solid var(--line);padding:26px 0 45px;color:var(--muted);flex-wrap:wrap;font-size:13px}
+@media(max-width:760px){.studio{display:block}.output{border:0;border-top:1px solid var(--line)}#art{opacity:.34;width:48%;top:-25px}.hero{padding:44px 0 32px}.hero p{font-size:15px;max-width:100%}nav{gap:14px;font-size:13px}nav a:first-child{display:none}.name{font-size:17px}header{height:66px}.tools,.pad,.chart{padding-left:15px;padding-right:15px}.lower{padding-top:35px}#preview{min-height:220px;flex:auto;height:230px}.chart select{width:100%}.tools strong{font-size:13px}}
+</style></head>
+<body>
+<header>
+<a class="name" href="#top"><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#ff625a" d="M16 1C13 9 1 18 1 25a15 15 0 0 0 30 0C31 17 21 10 16 1Z"/><path fill="none" stroke="#240706" stroke-width="2.6" d="M8 23h16M8 28h11"/></svg>Blood AnyDoc</a>
+<nav><a href="#bench">Benchmarks</a><a href="#developers">Developers</a><a href="https://github.com/saravanan10393/blood-anydoc">GitHub</a></nav>
+</header>
+<main id="top">
+<div class="hero">
+<svg id="art" viewBox="0 0 450 340" fill="none" aria-hidden="true">
+<defs><linearGradient id="paper" x2="1" y2="1"><stop stop-color="#60232a"/><stop offset="1" stop-color="#211318"/></linearGradient>
+<pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".85" fill="#724146"/></pattern>
+<path id="sheet" d="M48 106Q40 102 49 97L223 19Q232 15 242 20L394 93Q404 98 394 103L216 185Q208 189 198 184Z"/></defs>
+<rect x="8" y="4" width="430" height="330" fill="url(#dots)"/>
+<g stroke="#ff635c" fill="#1f1117"><use href="#sheet" y="125" opacity=".25"/><use href="#sheet" y="112" opacity=".4"/><use href="#sheet" y="99" opacity=".55"/><use href="#sheet" y="86" opacity=".7"/><use href="#sheet" y="73"/><use href="#sheet" y="43" fill="#4f1e24"/><use href="#sheet" y="12" fill="url(#paper)" stroke-width="2"/></g>
+<g transform="matrix(1 .47 -1 .45 233 48)" fill="#ff8e84"><rect width="65" height="11" rx="3"/><path d="M0 28h126v5H0zm0 15h114v5H0zm0 15h95v5H0zM0 92h126v5H0zm0 15h108v5H0zm0 15h60v5H0z"/></g>
+</svg>
+<div class="micro"><span class="live"></span>Pure Blood &nbsp; / &nbsp; WebAssembly</div>
+<h1>Documents to<br><em>Markdown.</em></h1>
+<p>Convert files in your browser with a zero-import Wasm engine. Your documents stay on your device.</p></div>
+<div class="studio">
+<section><div class="tools"><strong>Source document</strong><span class="micro">14 formats</span></div>
+<div class="pad"><div id="drop">
+<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16 22V4m-7 7 7-7 7 7M4 20v6q0 2 2 2h20q2 0 2-2v-6"/></svg>
+<strong>Drop a document here</strong>
+<button id="choose" class="primary">Choose file</button><input type="file" id="file" hidden>
+<small>Office · ODF · EPUB · PDF · RTF · CSV<br>32 MiB max</small>
+</div><div class="samples" id="samples"><span class="micro">Try a sample</span></div></div>
+</section>
+<section class="output"><div class="tools"><strong>Markdown</strong><div class="inline"><button id="copy" disabled>Copy</button><a class="btn" id="save" hidden>Download .md</a></div></div>
+<pre id="preview" aria-label="Markdown output"></pre>
+<div id="bar" class="pair"><span id="name"></span><output id="status">Loading…</output></div>
+</section></div>
+<p class="note">Experimental port · Check the output against your original. Complex formatting and embedded content can be lost. Mixed PDFs may return partial text. OCR is unavailable.</p>
+<section class="lower" id="bench"><span class="micro">01 / Benchmarks</span><h2>Compare conversion times</h2>
+<p>Median time per file in Node.js, with both engines warmed up. Only cases with identical Markdown are timed. Blood matched 13 of 54 reference documents exactly.</p>
+<div class="chart">
+<div class="pair"><span id="speed" class="speed"></span><select id="cases" aria-label="Benchmark input"></select></div>
+<div class="pair label">AnyDoc · Rust Wasm <code id="rust"></code></div><div class="track"><div id="slow"></div></div>
+<div class="pair label">Blood AnyDoc · Wasm <code id="blood"></code></div><div class="track"><div id="fast"></div></div>
+<p class="note">Recorded on AMD EPYC 7763 with Node 24.22.3. The sample above shows a separate, single conversion on this device. <a href="https://github.com/saravanan10393/blood-anydoc/blob/main/BENCHMARKS.md"><em>Method and results</em></a></p>
+</div></section>
+<section class="lower" id="developers"><span class="micro">02 / Developers</span><h2>Run it in your project</h2>
+<p>Use the prebuilt Wasm module and JavaScript adapter from the repository. All parsing and Markdown generation run in Blood.</p>
+<pre class="code">import { initSync } from './index.mjs'
+
+const res = await fetch('./docs/anydoc.wasm')
+const engine = initSync(await res.arrayBuffer())
+const bytes = new Uint8Array(await file.arrayBuffer())
+const markdown = engine.toMarkdownBytes(bytes)</pre>
+<p>Pass <code>'csv'</code> as the second argument for delimited text. <a href="https://github.com/saravanan10393/blood-anydoc/blob/main/DEVELOPERS.md"><em>Developer guide</em></a></p></section>
+</main>
+<footer><span>Blood AnyDoc · MIT</span><a href="https://github.com/firecrawl/anydoc">Based on Firecrawl AnyDoc</a></footer>
+<script type="module" src="./studio.mjs"></script>
+</body></html>

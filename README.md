@@ -1,18 +1,40 @@
-# AnyDoc in Blood
+# Blood AnyDoc
+
+[Offline studio](docs/index.html) · [Developer guide](DEVELOPERS.md) · [Benchmarks](BENCHMARKS.md) · [Wasm binary](docs/anydoc.wasm)
 
 Experimental document-to-Markdown port of [Firecrawl AnyDoc](https://github.com/firecrawl/anydoc), following [BloodPDF](https://github.com/ilyasakin/bloodpdf)'s zero-import Wasm approach. The entire conversion engine and its ZIP, XML, CSV, and PDF dependencies are Blood. There is no Rust fallback. JavaScript handles file access, the Wasm ABI, UI and measurement. The Rust Wasm package is used only by tests and benchmarks.
 
 **Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. No structured document API, asset extraction, OCR, encrypted document support, or Python/native SDK is included. This is an independent port.
 
+## What differs from AnyDoc Wasm 0.2.5?
+
+- **Mixed PDFs.** On the two-page [mixed PDF](tests/pdf/handmade-mixed.pdf), the reference throws `needsOcr` for page 2. Blood returns page 1 and inserts a Markdown notice for page 2. This is partial extraction. Blank pages may also trigger a notice. Both engines reject the [fully scanned PDF](tests/pdf/handmade-scanned.pdf).
+- **Excel identification.** The reference reports `xlsx` for all three Excel fixtures. Blood exposes `xls`, `xlsb` and `xlsx` individually so callers can route files by container type. The reference already reads all three formats.
+
+These behaviors have [regression tests](tests/test.mjs). They do not imply better fidelity across formats.
+
+## Performance snapshot
+
+The release returned text for all 54 reference-accepted files, with **13 exact Markdown matches**. Timings cover only those matches and one generated CSV. The test compares warmed Wasm modules on Node.js. Less processing in Blood can contribute to faster times.
+
+| Input | AnyDoc Rust Wasm | Blood Wasm | Ratio |
+| --- | ---: | ---: | ---: |
+| 10,000-row CSV | 39.906 ms | 2.255 ms | 17.70× |
+| Strict DOCX | 118.68 µs | 26.77 µs | 4.43× |
+| Merged XLSX | 160.78 µs | 48.89 µs | 3.29× |
+| Sheet ODS | 1,057.92 µs | 98.23 µs | 10.77× |
+
+[All results and reproduction instructions](BENCHMARKS.md)
+
 ## Run
 
-The downloadable archive includes a prebuilt dist/anydoc.wasm. From a source checkout build it first. Node 20+ runs the CLI without npm dependencies.
+The checkout includes a prebuilt docs/anydoc.wasm. Node 20+ runs the CLI without npm dependencies.
 
     node cli.mjs tests/docx/handmade-outline.docx
     node cli.mjs tests/csv/sheet.csv csv
     node cli.mjs report.docx > report.md
 
-Open dist/anydoc.html directly for the offline demo. Regenerate it with `node bundle.mjs` after rebuilding Wasm.
+Open docs/index.html directly for the offline demo. Regenerate it with `node bundle.mjs` after rebuilding Wasm.
 
 To use the unbundled demo, serve this directory locally with the following command and visit http://localhost:8080/ in a browser with WebAssembly SIMD support. Files stay in a worker in the current tab. The displayed time includes input and output copies, decoding, and conversion. It excludes opening the file and compiling the module.
 

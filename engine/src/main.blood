@@ -45,7 +45,25 @@ priv fn read_pdf(data: [u8], mut out: std.bytes.Bytes) fails { pdf.Error } {
     let raw = std.bytes.Bytes.new()
     pdf.extract_all_text(data,mut doc,pages.view_of(),mut raw)?
     let text = std.text.from_utf8_lossy(raw)
-    for page in text.split("\x0c") { paragraph(mut out,page,0,false) }
+    // The extractor terminates each page with a form feed. Preserve gaps
+    // in mixed documents without treating a fully scanned PDF as success.
+    let index = 0u64
+    let recovered = false
+    let start = 0u64
+    let bytes = std.bytes.of_str(text)
+    while index < pages.len() && start < bytes.len() {
+        let end = std.bytes.find_byte(bytes,start,bytes.len(),12)
+        let page = std.text.from_utf8_lossy(bytes[start..end])
+        index += 1
+        if page.trim().is_empty() {
+            paragraph(mut out,"> Page $index has no extractable text. It may need OCR.",0,false)
+        } else {
+            recovered = true
+            paragraph(mut out,page,0,false)
+        }
+        start = end+1
+    }
+    if !recovered { out.clear() }
 }
 
 @export("convert")

@@ -1,9 +1,9 @@
 import { strict as assert } from 'node:assert'
 import { readFileSync as read, readdirSync } from 'node:fs'
 import { initSync } from '../index.mjs'
-import { initSync as rustInit, toMarkdownBytes as reference } from '@firecrawl/anydoc-wasm'
+import { initSync as rustInit, formatFromBytes as rustDetect, toMarkdownBytes as reference } from '@firecrawl/anydoc-wasm'
 rustInit({module:read('node_modules/@firecrawl/anydoc-wasm/anydoc_wasm_bg.wasm')})
-const wasm = read('dist/anydoc.wasm')
+const wasm = read('docs/anydoc.wasm')
 assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(wasm)),[])
 const {toMarkdownBytes: convert,formatFromBytes: detect}=initSync(wasm)
 for (const name of ['csv/handmade-quoted.csv','csv/handmade-semicolon.csv','csv/handmade-utf16.csv','csv/sheet.csv','doc/handmade-cyrillic.doc','pptx/handmade-strict.pptx','pptx/handmade-altpath.pptx','odt/handmade-manifestcomment.odt']) {
@@ -38,3 +38,12 @@ for (const file of readdirSync("tests/abuse")) {
 }
 assert.match(convert(read("tests/pdf/text.pdf")),/Fixture Document/)
 console.log('Zero imports, parity cases, format smoke tests, error handling and output resizing passed.')
+const mixed = read('tests/pdf/handmade-mixed.pdf')
+assert.throws(()=>reference(mixed), e=>e.code === 'needsOcr')
+assert.equal(convert(mixed),'Text on the first page\n\n> Page 2 has no extractable text. It may need OCR.\n')
+for(const file of ['xls/sheet.xls','xlsb/handmade-sheet.xlsb','xlsx/sheet.xlsx']) {
+  const data = read('tests/'+file)
+  assert.equal(rustDetect(data),'xlsx')
+  assert.equal(detect(data),file.split('/')[0])
+}
+console.log('Mixed PDF recovery and distinct Excel container detection passed.')
