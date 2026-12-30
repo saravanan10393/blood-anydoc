@@ -1,5 +1,10 @@
 // Only Wasm ABI and input/output transport live here.
 const formats = [undefined,'csv','rtf','docx','pptx','xlsx','odt','odp','ods','epub','pdf','doc','ppt','xls','xlsb']
+function layoutId(layout){
+  const id=['raw','auto','columns','tables'].indexOf(layout)
+  if(id<0) throw RangeError('Expected raw, auto, columns or tables')
+  return id
+}
 export function initSync(bytes) {
   const module = new WebAssembly.Module(bytes)
   if (WebAssembly.Module.imports(module).length) throw Error('Unexpected host imports')
@@ -34,16 +39,30 @@ export function initSync(bytes) {
   }
   return {
     formatFromBytes: data => input(data,(p,n) => formats[e.detect(p,n)]),
-    toMarkdownBytes: (data,format) => input(data,(p,n) => {
-      const id = formats.indexOf(format)
+    toMarkdownBytes: (data,format,{includeNotes=false,layout="raw"}={}) => input(data,(p,n) => {
+      let id = formats.indexOf(format)
+      const mode=layoutId(layout)
+      if(mode){
+        if((id || e.detect(p,n))!==10) throw TypeError('layout requires PDF')
+        id=15+mode
+      }
+      if(includeNotes){
+        if(includeNotes!==true || (id || e.detect(p,n))!==4) throw TypeError('includeNotes requires PPTX')
+        id=15
+      }
       if (id < 0) throw Error('Unsupported format')
       return output(n,(q,size)=>e.convert(p,n,id,q,size))
     }),
-    pdfPages: (data,{targetPages=''}={}) => input(data,(p,n) => {
+    pdfPages: (data,{targetPages='',layout='raw'}={}) => input(data,(p,n) => {
       if (typeof targetPages !== 'string' || targetPages.length > 4096)
         throw RangeError('Invalid PDF page selection')
-      const parse = (s,len) => JSON.parse(output(n,(q,size)=>e.pdf_pages(p,n,s,len,q,size)))
-      return targetPages ? input(new TextEncoder().encode(targetPages),parse) : parse(0,0)
+      const mode=layoutId(layout)
+      const parse = (s,len) => JSON.parse(output(n,(q,size)=>mode
+        ? e.pdf_layout(p,n,s,len,mode,q,size)
+        : e.pdf_pages(p,n,s,len,q,size)))
+      const result=targetPages ? input(new TextEncoder().encode(targetPages),parse) : parse(0,0)
+      if(result.error) throw Object.assign(Error(result.error),{code:'PDF_READ_ERROR'})
+      return result
     })
   }
 }

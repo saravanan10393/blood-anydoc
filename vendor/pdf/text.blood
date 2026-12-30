@@ -3,7 +3,7 @@
 /// Emits content-stream-order text with `\n` line breaks and `\x0c` (form-feed) page
 /// terminators, matching `pdftotext -raw` for 7-bit ASCII single-byte fonts.
 /// Supports WinAnsi, a subset of glyph differences, and fixed-width
-/// ToUnicode maps for simple and Identity-H fonts. Skips Form XObjects.
+/// ToUnicode maps for simple and Identity-H fonts. Resolves bounded Form XObjects.
 namespace pdf
 
 @derive(Copy, Eq, Show)
@@ -33,6 +33,9 @@ priv struct TextState {
     priv has_on_line: bool,
     priv has_tm: bool,
     priv tm_y: f64,
+    priv tm_x: f64 = 0.0,
+    priv font_size: f64 = 12.0,
+    priv tm_scale: f64 = 1.0,
     priv pos: Baseline = Baseline {},
     priv previous: Baseline = Baseline {},
     priv previous_chars: u64 = 0,
@@ -293,6 +296,9 @@ priv struct TextResources {
     priv maps: Vec<FontMap> = [],
     priv map_budget: u64 = 16777216,
     priv active: u64 = 0,
+    priv form_depth: u64 = 0,
+    priv form_count: u64 = 0,
+    priv form_budget: u64 = 33554432,
     priv page: Option<ObjId> = .None,
     priv remaining: u64 = MAX_TEXT_RESOURCE_LOOKUPS,
     priv remaining_bytes: u64 = MAX_TEXT_RESOURCE_KEY_BYTES,
@@ -387,14 +393,20 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         res.active = 4294967294
         return
     }
+    if enc is .Some(id) && obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"MacRomanEncoding") {
+        res.active = 4294967292
+        return
+    }
     if enc is .Some(id) && text_entry(data,mut doc,mut res,id,"BaseEncoding")? is .Some(base)
-        && obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),base,"WinAnsiEncoding") {
+        && (obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),base,"WinAnsiEncoding") ||
+            obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),base,"MacRomanEncoding")) {
+        let mac = obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),base,"MacRomanEncoding")
         let .Some(diff) = text_entry(data,mut doc,mut res,id,"Differences")? else {
-            res.active = 4294967294
+            res.active = if mac { 4294967292u64 } else { 4294967294u64 }
             return
         }
         // Separate encoding dictionaries from stream offsets in the map cache.
-        let offset = 4294967296u64 + diff.idx.to_u64()
+        let offset = 4294967296u64 + id.idx.to_u64()
         for i in 0..res.maps.len() {
             if res.maps[i].offset == offset { res.active = i+1; return }
         }
@@ -403,7 +415,7 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         let chars = Map.new<u32,str>()
         for c in 0u32..256u32 {
             let value = std.bytes.Bytes.new()
-            scalar(mut value,western(c))
+            scalar(mut value,if mac { mac_roman(c) } else { western(c) })
             chars.insert(c,std.text.from_utf8_lossy(value))
         }
         let code = 256u32
@@ -414,16 +426,9 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
                 continue
             }
             if code >= 256 { fail .Unsupported { what: "font difference index" } }
-            let replacement = "�"
-            for name in ["ff","fi","fl","ffi","ffl","T_h","space","Euro","bullet","endash","emdash"] {
-                if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),item,name) {
-                    replacement = match name {
-                        "T_h" => "Th", "space" => " ", "Euro" => "€", "bullet" => "•",
-                        "endash" => "–", "emdash" => "—", _ => name.clone(),
-                    }
-                    break
-                }
-            }
+            let .Name(span) = arena_get(doc.arena,item) else { fail .Unsupported { what: "font glyph name" } }
+            if span.len > 256 { fail .LimitExceeded { what: "glyph name length" } }
+            let replacement = glyph_value(span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span))
             chars.insert(code,move replacement)
             code += 1
         }
@@ -432,6 +437,18 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         return
     }
     if text_entry(data, mut doc, mut res, font, "FontDescriptor")? is .Some(descriptor) {
+        if enc is .None && text_entry(data,mut doc,mut res,descriptor,"FontFile")? is .Some(file)
+            && arena_get(doc.arena,file) is .Stream { dict, data_src: .Main, data_start, data_len } {
+            for i in 0..res.maps.len() {
+                if res.maps[i].offset == data_start && res.maps[i].width == 1 { res.active = i+1; return }
+            }
+            if res.maps.len() >= 128 || res.map_budget < 262144 { fail .LimitExceeded { what: "Type 1 fonts" } }
+            res.map_budget -= 262144
+            let decoded = decode_stream_with_dict(data,doc.arena,doc.objstm_pool.view_of(),dict,data[data_start..data_start+data_len],262144) catch { _ => Vec.new<u8>() }
+            res.maps.push(type1_map(decoded,data_start))
+            res.active = res.maps.len()
+            return
+        }
         for key in ["FontFile", "FontFile2", "FontFile3"] {
             if text_entry(data, mut doc, mut res, descriptor, key)? is .Some(_) {
                 // Without a Unicode map, mark embedded glyphs as unknown.
@@ -484,7 +501,7 @@ priv fn try_emit_tj_fast(stream: [u8], p0: u64, slen: u64, mut out: std.bytes.By
             let d0 = q; let safe = if slen - q > 18u64 { q + 18u64 } else { slen }; let acc: u64 = 0u64
             while q < safe && (stream[q] - 48u8) < 10u8 { acc = acc * 10u64 + (stream[q] - 48u8).to_u64(); q += 1u64 }
             if q == d0 || (q < slen && is_pdf_regular(stream[q])) { return (false, p0, has_on_line) }
-            if neg && acc >= 180u64 && on_line { if ti >= 256u64 { return (false, p0, has_on_line) }; tbuf[ti] = ' '; ti += 1u64 }
+            if neg && acc >= 180u64 && on_line { if ti >= 256u64 { return (false, p0, has_on_line) }; tbuf[ti] = if acc >= 900 { 9u8 } else { 32u8 }; ti += 1u64 }
             p = q
         } else if b == ']' {
             let q = if p + 1u64 < slen && stream[p + 1u64] == ' ' { p + 2u64 } else { p + 1u64 }
@@ -643,6 +660,12 @@ priv fn extract_page_text(
                         // silently lose a font change on a broken name or Tf.
                         if kl == 1 && (b == 'T' || b == 'g') && resource_name is .Some(_) {
                             fail .Syntax { at: p, msg: "incomplete font or graphics state operator" }
+                        }
+                        if !st.in_text && kl == 2 && b == 'D' && stream[p+1] == 'o' && resource_name is .Some((a,z)) {
+                            name.clear()
+                            decode_name_into(stream,a,z,mut name)?
+                            show_form(data,mut doc,mut res,name.view_of(),mut out,max_out)?
+                            st.previous.valid = false
                         }
                         let via_gs = kl == 2 && b == 'g' && stream[p + 1] == 's'
                         if via_gs || (kl == 2 && b == 'T' && stream[p + 1] == 'f') {
@@ -808,9 +831,9 @@ priv fn emit_str_slice(res: TextResources, stream: [u8], kind: StrKind, start: u
         for _i in 0..(bytes.len()/2) { scalar(mut out,65533) }
         return
     }
-    if res.active >= 4294967294 {
+    if res.active >= 4294967292 {
         for c in bytes.view_of() {
-            let cp = if res.active == 4294967295 { 65533u32 } else { western(c.to_u32()) }
+            let cp = if res.active == 4294967295 { 65533u32 } else if res.active == 4294967292 { mac_roman(c.to_u32()) } else { western(c.to_u32()) }
             let count = if cp < 128 { 1u64 } else if cp < 2048 { 2u64 } else { 3u64 }
             check_out_budget(out.len(),count,max_out)?
             scalar(mut out,cp)
@@ -892,6 +915,7 @@ priv fn dispatch_text_op(
     let c1 = stream[at + 1]
     if c0 == 'T' {
         mark_position(mut st,c1,ops,out.len())
+        if c1 == 'f' && ops.len() > 0 && ops[ops.len()-1] is .Num(font) && font > 0.0 { st.font_size = font }
         if c1 == 'j' {
             show_top_str(res,stream, ops, 1, mut st, mut out, max_out)?
         } else if c1 == 'J' {
@@ -906,7 +930,7 @@ priv fn dispatch_text_op(
                             },
                             .Kern(k) => {
                                 if k <= -180.0 && st.has_on_line {
-                                    push_out_byte(mut out, ' ', max_out)?
+                                    push_out_byte(mut out, if k <= -900.0 { 9u8 } else { 32u8 }, max_out)?
                                 }
                             },
                         }
@@ -916,6 +940,8 @@ priv fn dispatch_text_op(
         } else if c1 == 'd' || c1 == 'D' {
             if ops.len() >= 2 {
                 if ops[ops.len() - 2] is .Num(tx) && ops[ops.len() - 1] is .Num(ty) {
+                    st.tm_x += tx*st.tm_scale
+                    st.tm_y += ty*st.tm_scale
                     if f64_abs(ty) > 0.1 {
                         if st.has_on_line {
                             push_out_byte(mut out, '\n', max_out)?
@@ -923,7 +949,9 @@ priv fn dispatch_text_op(
                         }
                     } else if tx > 0.5 && st.has_on_line && out.len() > 0 {
                         let last = out.byte(out.len() - 1)
-                        if last != ' ' && last != '\n' {
+                        if tx > 3.0*st.font_size {
+                            push_out_byte(mut out,9,max_out)?
+                        } else if last != ' ' && last != '\n' {
                             push_out_byte(mut out, ' ', max_out)?
                         }
                     }
@@ -941,6 +969,13 @@ priv fn dispatch_text_op(
                         push_out_byte(mut out, '\n', max_out)?
                         st.has_on_line = false
                     }
+                    if ops[ops.len()-2] is .Num(x) {
+                        if st.has_tm && st.has_on_line && x-st.tm_x > 3.0*st.font_size*st.tm_scale {
+                            push_out_byte(mut out,9,max_out)?
+                        }
+                        st.tm_x = x
+                    }
+                    if ops[ops.len()-6] is .Num(scale) { st.tm_scale = f64_abs(scale) }
                     st.tm_y = f
                     st.has_tm = true
                 }
@@ -975,4 +1010,29 @@ priv fn skip_inline_image(stream: [u8], mut lex: Lexer) fails { Error } {
             fail .UnexpectedEof { at: stream.len() }
         }
     }
+}
+
+// Follow only actually invoked Form XObjects. Images are never decoded.
+// The depth, invocation and decoded-byte budgets apply across all pages.
+priv fn show_form(data: [u8], mut doc: Doc, mut res: TextResources, name: [u8], mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
+    let .Some(page) = res.page else { return }
+    let .Some(resources) = text_resolve(data,mut doc,mut res,page)? else { return }
+    let .Some(forms) = text_entry(data,mut doc,mut res,resources,"XObject")? else { return }
+    let .Some(id) = text_entry(data,mut doc,mut res,forms,name)? else { return }
+    let .Stream { dict,data_src: .Main,data_start,data_len } = arena_get(doc.arena,id) else { return }
+    let .Some(kind) = text_entry(data,mut doc,mut res,dict,"Subtype")? else { return }
+    if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Form") { return }
+    if res.form_depth >= 8 || res.form_count >= 4096 { fail .LimitExceeded { what: "PDF forms" } }
+    res.form_depth += 1
+    res.form_count += 1
+    let decoded = decode_stream_with_dict(data,doc.arena,doc.objstm_pool.view_of(),dict,data[data_start..data_start+data_len],res.form_budget)?
+    res.form_budget -= decoded.len()
+    let active = res.active
+    if text_entry(data,mut doc,mut res,dict,"Resources")? is .Some(inner) { res.page = .Some(inner) }
+    let ops = Vec.new<ContentOp>()
+    let tj = Vec.new<TjItem>()
+    extract_page_text(data,mut doc,mut res,decoded,mut out,mut ops,mut tj,max_out)?
+    res.form_depth -= 1
+    res.page = .Some(page)
+    res.active = active
 }

@@ -1,0 +1,144 @@
+namespace anydoc
+
+// A tab is a candidate gutter emitted by the PDF positioning code.
+// Keep irregular groups in source order instead of manufacturing cells.
+@derive(Copy)
+priv struct Line {
+    a: u64
+    b: u64
+    width: u64
+    digits: bool
+    prose: bool
+}
+
+priv fn measure_line(d: [u8], a: u64) -> Line {
+    let b = a
+    let width = 1u64
+    let digits = false
+    let prose = true
+    let words = 0u64
+    let space = true
+    while b < d.len() && d[b] != 10 {
+        let c = d[b]
+        if c == 9 {
+            if words < 3 { prose = false }
+            words = 0
+            width += 1
+        }
+        if c >= '0' && c <= '9' { digits = true }
+        if c > 32 && space { words += 1 }
+        space = c <= 32
+        b += 1
+    }
+    Line { a,b,width,digits,prose: prose && words >= 3 }
+}
+
+priv fn layout_guard(n: u64) fails { pdf.Error } {
+    if n > 67108864 { fail pdf.Error.LimitExceeded { what: "PDF layout output" } }
+}
+
+// Score the share of visible decoded scalars that are not replacement
+// characters. This is a signal about glyph decoding only.
+priv fn quality(d: [u8], mut out: std.bytes.Bytes) {
+    let visible = 0u64
+    let unknown = 0u64
+    for i in 0..d.len() {
+        if d[i] > 32 && d[i]&192 != 128 { visible += 1 }
+        if d[i] == 239 && i+2 < d.len() && d[i+1] == 191 && d[i+2] == 189 { unknown += 1 }
+    }
+    let score = if visible > 0 { (visible-unknown)*100/visible } else { 0u64 }
+    out.push_str(",\"glyphConfidence\":$score,\"replacementCount\":$unknown,\"needsReview\":")
+    if score < 98 { out.push_str("true") } else { out.push_str("false") }
+}
+
+// mode 1 auto, 2 prefer columns, 3 prefer tables. Only contiguous
+// equal-width bands are eligible. Headings and footers stay in place.
+priv fn render_page(d: [u8], mode: i32, json: bool, mut out: std.bytes.Bytes) fails { pdf.Error } {
+    let md = std.bytes.Bytes.new()
+    let p = 0u64
+    let tables = 0u64
+    let columns = 0u64
+    if json {
+        quality(d,mut out)
+        out.push_str(",\"tables\":[")
+    }
+    while p < d.len() {
+        let line = measure_line(d,p)
+        let width = line.width
+        let end = line.b+1
+        let rows = 1u64
+        let numeric = if line.digits { 1u64 } else { 0u64 }
+        let prose = if line.prose { 1u64 } else { 0u64 }
+        if width >= 2 && width <= 64 {
+            while end < d.len() {
+                let next = measure_line(d,end)
+                if next.width != width { break }
+                if next.digits { numeric += 1 }
+                if next.prose { prose += 1 }
+                rows += 1
+                end = next.b+1
+            }
+        }
+        let column = rows >= 2 && width <= 4 && (mode == 2 || (mode == 1 && rows >= 3 && prose*2 > rows))
+        let table = !column && rows >= 2 && (mode == 3 || (mode == 1 && rows >= 3 && numeric*2 >= rows))
+        if column {
+            columns += 1
+            for c in 0..width {
+                if c > 0 { md.push_byte(10) }
+                let a = p
+                while a < end {
+                    let b = std.bytes.find_byte(d,a,d.len(),10)
+                    let left = a
+                    for _i in 0..c { left = std.bytes.find_byte(d,left,b,9)+1 }
+                    let right = std.bytes.find_byte(d,left,b,9)
+                    md.push_bytes(d[left..right])
+                    md.push_byte(10)
+                    a = b+1
+                }
+            }
+        } else if table {
+            if json {
+                if tables > 0 { out.push_byte(',') }
+                out.push_byte('[')
+            }
+            tables += 1
+            if md.len() > 0 { md.push_byte(10) }
+            let a = p
+            for r in 0..rows {
+                let b = std.bytes.find_byte(d,a,d.len(),10)
+                if json {
+                    if r > 0 { out.push_byte(',') }
+                    out.push_byte('[')
+                }
+                md.push_byte('|')
+                for c in 0..width {
+                    let e = std.bytes.find_byte(d,a,b,9)
+                    let value = std.text.from_utf8_lossy(d[a..e]).trim()
+                    layout_guard(md.len()+out.len()+8*value.len()+32)?
+                    cell(mut md,value)
+                    if json {
+                        if c > 0 { out.push_byte(',') }
+                        std.json.push_str(mut out,value)
+                    }
+                    a = e+1
+                }
+                md.push_byte(10)
+                if r == 0 { rule(mut md,width) }
+                if json { out.push_byte(']') }
+            }
+            if json { out.push_byte(']') }
+            md.push_byte(10)
+        } else {
+            let b = std.num.min(end,d.len())
+            md.push_bytes(d[p..b])
+        }
+        layout_guard(out.len()+md.len())?
+        p = end
+    }
+    let text = std.text.from_utf8_lossy(md).trim()
+    if json {
+        out.push_str("],\"columnBlocks\":$columns,\"markdown\":")
+        layout_guard(out.len()+std.json.str_encoded_len(text)+4)?
+        std.json.push_str(mut out,text)
+    } else { paragraph(mut out,text,0,false) }
+}

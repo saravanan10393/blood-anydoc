@@ -1,5 +1,7 @@
 # Complex document evaluation without OCR
 
+This historical run describes commit 8a3ea1d. See [current release checks](RELEASE.md) for the updated build.
+
 ## Findings
 
 Blood recovered 13,228 of 13,699 annotated cell texts across 67 PDFs. That leaves 471 misses, 204 of them in just two files. No PDF lost cell matches relative to the baseline. Blood produced no detected Markdown table separators for these PDFs. Text recovery alone cannot show whether figures still belong to the correct rows and columns.

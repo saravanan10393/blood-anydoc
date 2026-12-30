@@ -1,0 +1,110 @@
+namespace anydoc
+
+// Keep cached point indices. Missing categories must never shift later values.
+priv fn chart(data: [u8], mut out: std.bytes.Bytes) -> bool fails { xml.Error } {
+    let s = xml.Scanner.new()
+    s.push(data)
+    s.finish()
+    let series = false
+    let field = ""
+    let label = ""
+    let categories = Map.new<u64,str>()
+    let index = 0u64
+    let point = false
+    let capture = false
+    let value = ""
+    let header = false
+    let points = 0u64
+    loop {
+        let .Token { token } = s.next()? else { break }
+        let b = s.buffer()
+        if capture && token.kind is .Text | .Cdata {
+            value.push(xml.decode(token.content(b)))
+            if value.len() > 65536 { return false }
+            continue
+        }
+        if !(token.kind is .StartTag | .EndTag | .EmptyTag) { continue }
+        let tag = std.text.from_utf8_lossy(token.local(b))
+        if token.kind is .StartTag {
+            if tag == "ser" {
+                series = true
+                label = ""
+                field = ""
+                header = false
+                categories = Map.new<u64,str>()
+            }
+            if !series { continue }
+            if tag == "cat" || tag == "xVal" || tag == "val" || tag == "yVal" || tag == "tx" { field = tag.clone() }
+            if tag == "pt" {
+                index = std.num.parse_u64(attr(token,b,"idx")) catch { _ => return false }
+                point = true
+                points += 1
+                if points > 100000 { return false }
+            }
+            if tag == "v" { capture = true; value = "" }
+        } else if token.kind is .EndTag && series {
+            if tag == "v" && capture {
+                capture = false
+                if field == "tx" { label = value.clone() }
+                else if point && (field == "cat" || field == "xVal") { categories.insert(index,value.clone()) }
+                else if point && (field == "val" || field == "yVal") {
+                    if !header {
+                        paragraph(mut out,if label.is_empty() { "Chart series" } else { label.clone() },3,false)
+                        out.push_str("| Index | Category / X | Value / Y |\n")
+                        rule(mut out,3)
+                        header = true
+                    }
+                    out.push_str("| ")
+                    out.push_u64(index)
+                    out.push_str(" |")
+                    let category = categories.get(index) ?? ""
+                    cell(mut out,category)
+                    cell(mut out,value)
+                    out.push_byte(10)
+                    if out.len() > 64000000 { return false }
+                }
+            }
+            if tag == field { field = "" }
+            if tag == "pt" { point = false }
+            if tag == "ser" { series = false }
+        }
+    }
+    true
+}
+
+priv fn slide_extras(z: zip.Archive, path: str, notes: bool, mut bytes: u64, mut strings: Vec<str>, mut out: std.bytes.Bytes) -> bool fails { zip.Error,xml.Error } {
+    let dir = folder(path)
+    let file = std.text.from_utf8_lossy(std.bytes.of_str(path)[dir.len()..])
+    let rels = dir.clone()
+    rels.push("_rels/")
+    rels.push(file)
+    rels.push(".rels")
+    let .Some(idx) = z.find(rels) else { return true }
+    bytes += z.entries()[idx].uncompressed_size
+    if bytes > 67108864 { return false }
+    for link in parts(z.bytes_at(idx,limits())?,"Relationship")? {
+        let is_chart = link.label.ends_with("/chart")
+        if !is_chart && !(notes && link.label.ends_with("/notesSlide")) { continue }
+        let target = join_part(dir,link.path)
+        if link.path.starts_with("../") && dir.len() > 0 {
+            let parent = folder(std.text.from_utf8_lossy(std.bytes.of_str(dir)[..dir.len()-1]))
+            target = join_part(parent,std.text.from_utf8_lossy(std.bytes.of_str(link.path)[3..]))
+        }
+        let .Some(index) = z.find(target) else { continue }
+        bytes += z.entries()[index].uncompressed_size
+        if bytes > 67108864 { return false }
+        let body = z.bytes_at(index,limits())?
+        if is_chart {
+            if !chart(body,mut out)? { return false }
+        } else {
+            let note = std.bytes.Bytes.new()
+            if !scan(body,4,mut strings,mut note)? { return false }
+            if note.len() > 0 {
+                if out.len()+note.len() > 64000000 { return false }
+                paragraph(mut out,"Speaker notes",3,false)
+                out.push_bytes(note)
+            }
+        }
+    }
+    true
+}

@@ -50,6 +50,53 @@ console.log(report.pages.filter(page => !page.hasText).map(page => page.pageNum)
 - `hasText` reports whether any non-whitespace text was extracted. A blank page, scanned image or unsupported content can all have no text. This flag cannot determine which pages need OCR. The JSON method keeps empty pages even when the whole PDF lacks text.
 - In the CLI, `--pages` implies `--json`. In the studio, open **Mixed PDF** or choose a PDF, select **Page JSON**, enter a page range and click **Extract**. Copy or download the JSON, or switch back to the full Markdown view.
 
+## Layout and quality
+
+The library defaults to `layout: 'raw'`. Choose `auto` in the API or CLI for page-level diagnostics, Markdown and table arrays. The studio starts in auto mode. These options are PDF-only.
+
+```js
+const report = engine.pdfPages(bytes, {layout:'auto', targetPages:'1-2'})
+for (const page of report.pages) {
+  console.log(page.pageNum, page.glyphConfidence, page.needsReview)
+  for (const rows of page.tables) console.table(rows)
+}
+console.log(report.taggedSpans)
+const markdown = engine.toMarkdownBytes(bytes, 'pdf', {layout:'auto'})
+```
+
+- `text` keeps the extracted stream order. `markdown` applies the requested layout. `tables` contains arrays of rows with string cells. Treat the first row as a candidate header. `columnBlocks` counts blocks reordered to read down each column.
+- `auto` looks for repeated horizontal gaps across at least three lines. Predominantly wordy bands become columns and numeric bands become tables. `columns` and `tables` prefer the specified interpretation for matching bands of two or more lines. Prefer raw mode for rotated content, ragged tables or uncertain order. Unreliable spacing, wrapped cells, alignment and headers can cause false positives or omissions.
+- `taggedSpans` records explicit merged cells from the PDF structure tree, using one-based document table, row and column indices. It requires a page association and direct span attribute dictionary. Table indices are independent of inferred visual bands. Absent tags, nested tables, attributes in arrays and unsupported structures can leave this list empty. The reader does not fabricate spans for untagged documents.
+- `glyphConfidence` is the integer percentage of visible decoded Unicode scalars other than U+FFFD, or zero for empty pages. `replacementCount` counts these placeholders and `needsReview` marks scores below 98. Even a score of 100 can miss a whole column or misread a number. Verify important fields against the source.
+- Detailed PDF failures use `error.code === 'PDF_READ_ERROR'`. The Wasm `pdf_layout` export accepts a mode between the selection length and output pointer, numbered 1–3 for auto, columns and tables. Its JSON may contain an error string. Existing raw exports retain their signatures.
+
+## Presentation and spreadsheet handling
+
+```js
+const deck = engine.toMarkdownBytes(presentation, 'pptx', {includeNotes:true})
+```
+
+PPTX conversion follows internal slide relationships for cached chart series and retains point indices, matching category / X to value / Y. External data is never refreshed. Missing caches, multi-level categories, chart styles, derived labels and unrepresented values can be lost. Use the notes option only when the recipient may see speaker notes. Notes are excluded by default.
+
+The Office scanner consumes XML in 64 KiB chunks, carrying incomplete tokens across boundaries. ZIP decoding still inflates an individual worksheet in memory. Shared strings, the original input and the final Markdown also consume memory. This API does not stream a network upload or return partial rows.
+
+```sh
+node cli.mjs report.pdf --layout auto --json
+node cli.mjs report.pdf --layout tables
+node cli.mjs slides.pptx pptx --notes
+```
+
+## Running a service
+
+```js
+import {convertIsolated} from './isolated.mjs'
+const report = await convertIsolated(bytes, {
+  json:true, layout:'auto', timeoutMs:15000, signal:request.signal
+})
+```
+
+Each call copies the input into a new Node worker and disposes of the worker after conversion. It rejects aborted requests and reports `TIMEOUT` on deadline expiry. The browser studio stops conversions after 30 seconds. Enforce request size before buffering, cap concurrency, and use an OS-level memory limit for untrusted workloads. A worker heap limit does not cap Wasm linear memory. Escape Markdown and sanitize rendered HTML, including URLs, before display. Avoid logging documents or extracted content.
+
 ## Browser
 
 Copy index.mjs and docs/anydoc.wasm to your app, preserving their relative paths. Load this script as a module, with a file input and a pre element on the page.

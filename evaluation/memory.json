@@ -1,0 +1,44 @@
+[
+  {
+    "build": "8a3ea1d",
+    "ms": 2068.390744,
+    "peakKiB": 162696,
+    "chars": 10543667,
+    "sha256": "de08ce106c1c5f47dbabd4ee3ba9aacde823d0d416fc575a7c25b0a5959290e8"
+  },
+  {
+    "build": "candidate",
+    "ms": 3142.690985,
+    "peakKiB": 142680,
+    "chars": 10543667,
+    "sha256": "de08ce106c1c5f47dbabd4ee3ba9aacde823d0d416fc575a7c25b0a5959290e8"
+  },
+  {
+    "build": "candidate",
+    "ms": 2079.905961,
+    "peakKiB": 134816,
+    "chars": 10543667,
+    "sha256": "de08ce106c1c5f47dbabd4ee3ba9aacde823d0d416fc575a7c25b0a5959290e8"
+  },
+  {
+    "build": "8a3ea1d",
+    "ms": 1929.981358,
+    "peakKiB": 171304,
+    "chars": 10543667,
+    "sha256": "de08ce106c1c5f47dbabd4ee3ba9aacde823d0d416fc575a7c25b0a5959290e8"
+  },
+  {
+    "build": "8a3ea1d",
+    "ms": 2133.119657,
+    "peakKiB": 166224,
+    "chars": 10543667,
+    "sha256": "de08ce106c1c5f47dbabd4ee3ba9aacde823d0d416fc575a7c25b0a5959290e8"
+  },
+  {
+    "build": "candidate",
+    "ms": 1827.8323759999998,
+    "peakKiB": 145312,
+    "chars": 10543667,
+    "sha256": "de08ce106c1c5f47dbabd4ee3ba9aacde823d0d416fc575a7c25b0a5959290e8"
+  }
+]

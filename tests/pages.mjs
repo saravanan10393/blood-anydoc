@@ -25,13 +25,13 @@ assert.ok(result.pages[0].text.split('\n').includes(sentence))
 assert.ok(toMarkdownBytes(doc).includes(sentence))
 
 // Build a tiny one-page PDF to test layout without relying on a reference engine.
-function sample(content,font='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',extras=[]) {
+function sample(content,font='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',extras=[],tags=false,filter='',form=false) {
   const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Catalog /Pages 2 0 R '+(tags?'/StructTreeRoot 6 0 R ':'')+'>>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>',
-    '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> '+(form?'/XObject << /Example 6 0 R >> ':'')+'>> /Contents 5 0 R >>',
     font,
-    '<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream', ...extras
+    '<< '+filter+' /Length '+content.length+' >>\nstream\n'+content+'\nendstream', ...extras
   ]
   let pdf='%PDF-1.4\n'
   let xref='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'
@@ -79,3 +79,62 @@ assert.throws(()=>pdfPages(spareRow('0000000000 65537 n')))
 const unmapped='<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-H >>'
 assert.equal(pdfPages(sample('BT /F1 12 Tf 30 700 Td <00010002> Tj ET',unmapped)).pages[0].text,'��')
 assert.throws(()=>pdfPages(sample('BT /F1 12 Tf 30 700 Td <01> Tj ET',unmapped)))
+
+const positioned=rows=>sample(rows.flatMap((row,i)=>row.map((text,j)=>
+  'BT /F1 10 Tf 1 0 0 1 '+(20+j*240)+' '+(700-i*18)+' Tm ('+text+') Tj ET')).join('\n'))
+const grid=[['Product','Total'],['A|B','3.50'],['C','-2.00']]
+const matrix=positioned(grid)
+const details=pdfPages(matrix,{layout:'auto'}).pages[0]
+assert.deepEqual(details.tables,[grid])
+assert.equal(details.glyphConfidence,100)
+assert.equal(details.needsReview,false)
+assert.equal(details.markdown,toMarkdownBytes(matrix,'pdf',{layout:'auto'}).trim())
+assert.ok(details.markdown.includes('A\\|B'))
+assert.equal(pdfPages(mixed,{layout:'auto',targetPages:'2'}).pages[0].needsReview,true)
+const words=positioned([['left one here','right one here'],['left two here','right two here'],['left three here','right three here']])
+const prose=pdfPages(words,{layout:'auto'}).pages[0]
+assert.equal(prose.columnBlocks,1)
+assert.equal(prose.markdown,'left one here\nleft two here\nleft three here\n\nright one here\nright two here\nright three here')
+assert.deepEqual(prose.tables,[])
+assert.equal(pdfPages(words,{layout:'tables'}).pages[0].tables.length,1)
+assert.throws(()=>pdfPages(words,{layout:'bad'}),RangeError)
+assert.throws(()=>toMarkdownBytes(words,'pdf',{includeNotes:true}))
+const lost=pdfPages(sample('BT /F1 12 Tf 30 700 Td <0001> Tj ET',unmapped),{layout:'auto'}).pages[0]
+assert.equal(lost.replacementCount,1)
+assert.equal(lost.glyphConfidence,0)
+const type1='/Encoding 256 array\ndup 65 /Z put\ndup 66 /fi put\ndup 67 /zero put\neexec\ndup 65 /X put'
+const embedded=sample('BT /F1 12 Tf 30 700 Td (ABC) Tj ET',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Demo /FontDescriptor 6 0 R >>',[
+  '<< /Type /FontDescriptor /FontFile 7 0 R >>',
+  '<< /Length '+type1.length+' >>\nstream\n'+type1+'\nendstream'])
+assert.equal(pdfPages(embedded).pages[0].text,'Zfi0')
+console.log('Layout, reading order, glyph confidence and Type 1 encoding passed.')
+
+const tagged=sample('BT /F1 10 Tf 30 700 Td (Tagged) Tj ET',undefined,[
+  '<< /Type /StructTreeRoot /K [7 0 R] >>',
+  '<< /S /Table /Pg 3 0 R /K [8 0 R 9 0 R] >>',
+  '<< /S /TR /K [<< /S /TH /A << /O /Table /RowSpan 2 >> >> << /S /TH >>] >>',
+  '<< /S /TR /K [<< /S /TD /A << /O /Table /ColSpan 2 >> >>] >>'
+],true)
+assert.deepEqual(pdfPages(tagged,{layout:'auto'}).taggedSpans,[
+  {pageNum:1,table:1,row:1,column:1,rowSpan:2,colSpan:1},
+  {pageNum:1,table:1,row:2,column:2,rowSpan:1,colSpan:2}
+])
+const ascii85=body=>sample(body,undefined,[],false,'/Filter /ASCII85Decode')
+assert.equal(pdfPages(ascii85(String.raw`6<#'\7PQ#?1*BP.+>Y\o2_Zp.<+I+"6tKkHA7]:#+B3(u78s~>`)).pages[0].text,'Decoded')
+for(const invalid of ['!~>','uuuuu~>','!!z~>','!!!!']) {
+  assert.throws(()=>pdfPages(ascii85(invalid),{layout:'auto'}),/ASCII85/)
+}
+assert.equal(mapped('2E20','2 beginbfchar <2E> <002E> <0020> <0042> endbfchar','/Subtype /TrueType'),'.B')
+console.log('Tagged spans, ASCII85 filters and mixed code padding passed.')
+const mac='<< /Type /Font /Subtype /TrueType /BaseFont /Test /Encoding /MacRomanEncoding >>'
+assert.equal(pdfPages(sample('BT /F1 12 Tf 30 700 Td <4180> Tj ET',mac)).pages[0].text,'AÄ')
+function formPage(body){
+  return sample('q /Example Do Q',mac,[
+    '<< /Type /XObject /Subtype /Form /BBox [0 0 500 500] /Length '+body.length+' >>\nstream\n'+body+'\nendstream'
+  ],false,'',true)
+}
+assert.equal(pdfPages(formPage('BT /F1 12 Tf 30 70 Td (Inside) Tj ET')).pages[0].text,'Inside')
+assert.throws(()=>pdfPages(formPage('/Example Do'),{layout:'auto'}),/PDF forms/)
+assert.equal(pdfPages(mixed).pages[0].text,page1.text)
+console.log('MacRoman, Form XObjects and recursive form limits passed.')

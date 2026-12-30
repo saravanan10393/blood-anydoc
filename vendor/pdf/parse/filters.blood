@@ -202,6 +202,9 @@ priv fn apply_single_filter(
         }
         return apply_flate_parms(main, arena, objstm, parms_opt, move inflated, limit)?
     }
+    if span_eq(main,pool,objstm,name_span,"ASCII85Decode") || span_eq(main,pool,objstm,name_span,"A85") {
+        return ascii85(raw,limit)?
+    }
     if span_eq(main, pool, objstm, name_span, "ASCIIHexDecode") || span_eq(main, pool, objstm, name_span, "AHx") {
         let eod = std.bytes.find_byte(raw, 0u64, raw.len(), '>')
         let out = std.bytes.Bytes.with_capacity(std.num.min<u64>(eod / 2u64 + 1u64, limit))
@@ -504,4 +507,36 @@ priv fn paeth_predictor(a: i32, b: i32, c: i32) -> u8 {
     let da = b - c; let db = a - c
     let pa = i32_abs(da); let pb = i32_abs(db); let pc = i32_abs(da + db)
     if pa <= pb && pa <= pc { a.to_u8() } else if pb <= pc { b.to_u8() } else { c.to_u8() }
+}
+
+// ISO 32000 ASCII85. Five base-85 digits can exceed 32 bits, so
+// accumulate in u64 and reject overflow before emitting a tuple.
+priv fn ascii85(raw: [u8], limit: u64) -> Vec<u8> fails { Error } {
+    let out = std.bytes.Bytes.new()
+    let value = 0u64
+    let count = 0u64
+    for i in 0..raw.len() {
+        let c = raw[i]
+        if is_pdf_ws(c) { continue }
+        let stop = c == '~'
+        if stop {
+            if i+1 >= raw.len() || raw[i+1] != '>' || count == 1 { fail .BadDecompress { msg: "ASCII85 end" } }
+            if count == 0 { return out.into_vec() }
+            for _j in count..5 { value = value*85+84 }
+        } else if c == 'z' && count == 0 {
+            count = 5
+        } else {
+            if c < '!' || c > 'u' { fail .BadDecompress { msg: "ASCII85 digit" } }
+            value = value*85+c.to_u64()-33
+            count += 1
+            if count < 5 { continue }
+        }
+        if value > 4294967295 { fail .BadDecompress { msg: "ASCII85 overflow" } }
+        if out.len()+count-1 > limit { fail .LimitExceeded { what: "ASCII85 length" } }
+        for j in 0..(count-1) { out.push_byte(((value >> (24-j*8)) & 255).to_u8()) }
+        if stop { return out.into_vec() }
+        value = 0
+        count = 0
+    }
+    fail .BadDecompress { msg: "missing ASCII85 end" }
 }

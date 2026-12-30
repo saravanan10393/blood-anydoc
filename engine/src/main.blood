@@ -64,10 +64,10 @@ pub fn convert(data: [u8], kind: i32, mut dst: [u8]) -> i32 {
     let ok = try {
         if k == 1 { read_csv(data,mut out)? }
         else if k == 2 { read_rtf(data,mut out) }
-        else if k >= 3 && k <= 9 { office(data,k,mut out)? }
+        else if (k >= 3 && k <= 9) || k == 15 { office(data,k,mut out)? }
         else if k >= 11 && k <= 13 { legacy(data,k,mut out) }
         else if k == 14 { binary_book(data,mut out)? }
-        else if k == 10 { read_pdf(data,"",false,mut out)?; out.len() > 0 }
+        else if k == 10 || (k >= 16 && k <= 18) { read_pdf(data,"",false,if k == 10 { 0 } else { k-15 },mut out)?; out.len() > 0 }
         else { return -1 }
     } catch { _ => false }
     if !ok || out.len() > 67108864 { return -2 }

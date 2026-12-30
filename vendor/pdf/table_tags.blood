@@ -1,0 +1,95 @@
+namespace pdf
+
+// Tagged-PDF coordinates are independent of visual bands. Only report
+// explicit spans from ordinary Table/TR/TD or TH structure elements.
+priv struct TagState {
+    seen: Set<ObjId> = Set.new()
+    selected: Map<u32,u64> = Map.new()
+    budget: u64 = 100000
+    table: u64 = 0
+    row: u64 = 0
+    col: u64 = 0
+    occupied: [u64; 64] = [0u64;64]
+    spans: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+priv fn tag_attr(data: [u8], mut doc: Doc, id: ObjId, name: str) -> Option<ObjId> fails { Error } {
+    let .Some(raw) = dict_get(data,doc.arena,doc.objstm_pool.view_of(),id,name) else { return .None }
+    resolve_existing(data,mut doc,raw)?
+}
+
+priv fn span_count(data: [u8], mut doc: Doc, attrs: ObjId, key: str) -> u64 fails { Error } {
+    let .Some(id) = tag_attr(data,mut doc,attrs,key)? else { return 1 }
+    let .Int(n) = arena_get(doc.arena,id) else { return 1 }
+    if n < 1 || n > 65536 { fail .LimitExceeded { what: "table span" } }
+    n.to_u64()
+}
+
+priv fn walk_tags(data: [u8], mut doc: Doc, raw: ObjId, mut state: TagState, inherited: u32, depth: u64, in_table: bool, in_row: bool) fails { Error } {
+    if depth > 40 || state.budget == 0 { fail .LimitExceeded { what: "structure tree" } }
+    state.budget -= 1
+    let .Some(id) = resolve_existing(data,mut doc,raw)? else { return }
+    if !state.seen.insert(id) { return }
+    if arena_get(doc.arena,id) is .Array { start,len } {
+        for i in 0..len.to_u64() {
+            let child = doc.arena.items[start.to_u64()+i]
+            walk_tags(data,mut doc,child,mut state,inherited,depth+1,in_table,in_row)?
+        }
+        return
+    }
+    let .Dict { len,.. } = arena_get(doc.arena,id) else { return }
+    if len > 128 { return }
+    let page = inherited
+    if dict_get(data,doc.arena,doc.objstm_pool.view_of(),id,"Pg") is .Some(ref_id)
+        && arena_get(doc.arena,ref_id) is .Ref { num,gen } && xref_gen_matches(doc,num,gen) { page = num }
+    let table = in_table
+    let row = in_row
+    if tag_attr(data,mut doc,id,"S")? is .Some(role) {
+        if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),role,"Table") {
+            if in_table { return }
+            table = true
+            state.table += 1
+            state.row = 0
+            state.occupied = [0u64;64]
+        } else if table && obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),role,"TR") {
+            row = true
+            state.row += 1
+            state.col = 0
+        } else if row && (obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),role,"TD") ||
+                          obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),role,"TH")) {
+            let w = 1u64
+            let h = 1u64
+            if tag_attr(data,mut doc,id,"A")? is .Some(attrs) && arena_get(doc.arena,attrs) is .Dict { len:n,.. } && n <= 64 {
+                w = span_count(data,mut doc,attrs,"ColSpan")?
+                h = span_count(data,mut doc,attrs,"RowSpan")?
+            }
+            while state.col < 64 && state.occupied[state.col] >= state.row { state.col += 1 }
+            if state.col+w > 64 { fail .LimitExceeded { what: "tagged table width" } }
+            for c in state.col..(state.col+w) { state.occupied[c] = state.row+h-1 }
+            let page_num = state.selected.get(page) ?? 0u64
+            if (w > 1 || h > 1) && page_num > 0 {
+                let t = state.table
+                let r = state.row
+                let c = state.col+1
+                if state.spans.len() > 0 { state.spans.push_byte(',') }
+                state.spans.push_str("{\"pageNum\":$page_num,\"table\":$t,\"row\":$r,\"column\":$c,\"rowSpan\":$h,\"colSpan\":$w}")
+            }
+            state.col += w
+            return
+        }
+    }
+    if dict_get(data,doc.arena,doc.objstm_pool.view_of(),id,"K") is .Some(k) {
+        walk_tags(data,mut doc,k,mut state,page,depth+1,table,row)?
+    }
+}
+
+pub fn tagged_spans(data: [u8], mut doc: Doc, pages: [PageInfo], ids: [u64]) -> std.bytes.Bytes fails { Error } {
+    let state = TagState {}
+    let .Some((num,_)) = doc.root_ref else { return state.spans }
+    let root = get_obj(data,mut doc,num)?
+    if dict_get(data,doc.arena,doc.objstm_pool.view_of(),root,"StructTreeRoot") is .Some(tree) {
+        for i in 0..pages.len() { state.selected.insert(pages[i].obj_num,ids[i]+1) }
+        walk_tags(data,mut doc,tree,mut state,0,0,false,false)?
+    }
+    state.spans
+}

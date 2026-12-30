@@ -10,7 +10,7 @@ if(which==='lite'){
  const lp=new LiteParse({ocrEnabled:false,outputFormat:'json',quiet:true})
  run=async bytes=>(await lp.parse(bytes)).pages.map(p=>p.text).join('\n')
 } else {
- const engine=initSync(read(which==='before'?'before.wasm':'../docs/anydoc.wasm'))
+ const engine=initSync(read(which==='before'?'before.wasm':new URL('../docs/anydoc.wasm',import.meta.url)))
  run=(bytes,ext)=>engine.toMarkdownBytes(bytes,ext)
 }
 fs.mkdirSync(which,{recursive:true})

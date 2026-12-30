@@ -7,6 +7,7 @@ priv struct Baseline {
     x: f64 = 0.0
     y: f64 = 0.0
     size: f64 = 0.0
+    scale: f64 = 1.0
     valid: bool = false
 }
 
@@ -57,16 +58,19 @@ priv fn mark_position(mut st: TextState, op: u8, operands: [ContentOp], length: 
     let .Num(y) = operands[n-1] else { return }
     if op == 'm' {
         if n < 6 { st.multiple = true; return }
-        for j in 0u64..4 {
+        let .Num(scale) = operands[n-6] else { st.multiple = true; return }
+        let .Num(h) = operands[n-3] else { st.multiple = true; return }
+        if scale <= 0.0 || h <= 0.0 { st.multiple = true; return }
+        for j in 1u64..3 {
             let .Num(v) = operands[n-6+j] else { st.multiple = true; return }
-            let expected = if j == 0 || j == 3 { 1.0 } else { 0.0 }
-            if v != expected { st.multiple = true; return }
+            if v != 0.0 { st.multiple = true; return }
         }
+        st.pos.scale = scale
         st.pos.x = x
         st.pos.y = y
     } else {
-        st.pos.x += x
-        st.pos.y += y
+        st.pos.x += x*st.pos.scale
+        st.pos.y += y*st.pos.scale
     }
     st.pos.valid = true
 }
@@ -94,11 +98,11 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
     let right = out.byte(a)
     // Keep existing spaces and attached punctuation. Large gaps keep a
     // delimiter between table cells, rather than fusing adjacent values.
-    let size = if prev.size > 0.0 { prev.size } else { 12.0 }
+    let size = if prev.size > 0.0 { prev.size*prev.scale } else { 12.0 }
     let gap = pos.x-prev.x-size*prev_chars.to_f64()*0.5
     let punct = right == ',' || right == '.' || right == ';' || right == ':' ||
                 right == ')' || right == '!' || right == '?' || left == '(' || left == '-'
-    if left > 32 && right > 32 && !punct {
+    if gap > size*2.0 || (left > 32 && right > 32 && !punct) {
         let sep = out.slice_mut(a-1,a)
         sep[0] = if gap > size*2.0 { 9u8 } else { 32u8 }
     } else {

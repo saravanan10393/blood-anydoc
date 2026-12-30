@@ -2,9 +2,11 @@
 
 [Live demo](https://saravanan10393.github.io/blood-anydoc/) · [Offline studio](docs/index.html) · [Developer guide](DEVELOPERS.md) · [Benchmarks](BENCHMARKS.md) · [Wasm binary](docs/anydoc.wasm)
 
-Experimental document-to-Markdown port of [Firecrawl AnyDoc](https://github.com/firecrawl/anydoc), following [BloodPDF](https://github.com/ilyasakin/bloodpdf)'s zero-import Wasm approach. The entire conversion engine and its ZIP, XML, CSV, and PDF dependencies are Blood. There is no Rust fallback. JavaScript handles file access, the Wasm ABI, UI and measurement. The Rust Wasm package is used only by tests and benchmarks.
+Release candidate for a document-to-Markdown port of [Firecrawl AnyDoc](https://github.com/firecrawl/anydoc), following [BloodPDF](https://github.com/ilyasakin/bloodpdf)'s zero-import Wasm approach. The entire conversion engine and its ZIP, XML, CSV, and PDF dependencies are Blood. There is no Rust fallback. JavaScript handles file access, the Wasm ABI, UI and measurement. The Rust Wasm package is used only by tests and benchmarks.
 
 **Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. No general document model, asset extraction, OCR, encrypted document support, or Python/native SDK is included. This is an independent port.
+
+See [release checks and known gaps](evaluation/RELEASE.md) before deploying. The [developer guide](DEVELOPERS.md#layout-and-quality) covers table and column modes, glyph confidence, chart data, speaker notes, worker deadlines and memory limits.
 
 ## PDF pages and reading accuracy
 
@@ -75,13 +77,13 @@ Run commands from this directory. The tests instantiate the artifact with no imp
 | Inputs | Implemented | Known gaps |
 | --- | --- | --- |
 | CSV, TSV | Quoted records, delimiter sampling, BOMs, UTF-16, Windows-1252 fallback, Markdown tables | Header inference, whitespace and escaping differ on some files |
-| DOCX, PPTX | Package relationships, paragraphs, headings, some styles, lists and tables | Charts, complex numbering, notes, revision markup, equations and embedded objects |
+| DOCX, PPTX | Package relationships, paragraphs, headings, some styles, lists, tables, cached PPTX charts and optional speaker notes | Complex numbering, charts without cached data, revision markup, equations and embedded objects |
 | ODT, ODP, ODS | XML paragraphs, headings, basic lists and grids | Style inheritance, pagination, repeated and merged cells |
 | XLSX, XLS, XLSB | Shared strings, common cell records, values and basic grids | Dates, number formats, merged cells, sheet boundaries and hidden content can differ |
 | EPUB | Package spine order, basic XHTML markup | CSS, anchors, links, nested lists, metadata |
 | RTF | Groups, basic style controls, escaped bytes and Unicode | Code pages, list tables, styles, nested tables and fallback characters |
 | DOC, PPT | Compound file streams, Word pieces, PowerPoint text atoms | Extended DIFAT, some encodings, complex layout, masters, ordering and notes |
-| PDF | Page selection, JSON, baseline grouping, WinAnsi, selected glyph overrides and fixed-width ToUnicode maps (including Identity-H) | Other composite encodings, graphics, reading order and layout. Unknown embedded glyphs can become replacement characters |
+| PDF | Page selection, JSON, table and column modes, tagged spans, Type 1, MacRoman, WinAnsi, Form XObjects and fixed-width ToUnicode maps (including Identity-H) | Other composite encodings, graphics, reading order and layout. Unknown embedded glyphs can become replacement characters |
 
 ## Interface
 

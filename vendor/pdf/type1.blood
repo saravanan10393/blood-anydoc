@@ -1,0 +1,59 @@
+namespace pdf
+
+// Read only literal encoding assignments in the clear-text font header.
+// Never run PostScript or interpret the encrypted font program.
+priv fn glyph_value(name: str) -> str {
+    if name.len() == 1 {
+        let c = name.byte(0)
+        if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') { return name.clone() }
+    }
+    match name {
+        "T_h" => "Th", "eacute" => "é", "Eacute" => "É", "egrave" => "è",
+        "agrave" => "à", "aacute" => "á", "iacute" => "í", "oacute" => "ó",
+        "uacute" => "ú", "udieresis" => "ü", "adieresis" => "ä", "odieresis" => "ö",
+        "ccedilla" => "ç", "ntilde" => "ñ", "plusminus" => "±", "lessequal" => "≤",
+        "greaterequal" => "≥", "degree" => "°", "ellipsis" => "…", "copyright" => "©",
+        "zero" => "0", "one" => "1", "two" => "2", "three" => "3", "four" => "4",
+        "five" => "5", "six" => "6", "seven" => "7", "eight" => "8", "nine" => "9",
+        "ff" => "ff", "fi" => "fi", "fl" => "fl", "ffi" => "ffi", "ffl" => "ffl",
+        "space" => " ", "comma" => ",", "period" => ".", "colon" => ":", "semicolon" => ";",
+        "ampersand" => "&", "dollar" => "$", "percent" => "%", "sterling" => "£",
+        "Euro" => "€", "minus" => "−", "hyphen" => "-", "endash" => "–", "emdash" => "—",
+        "parenleft" => "(", "parenright" => ")", "bracketleft" => "[", "bracketright" => "]",
+        "plus" => "+", "equal" => "=", "asterisk" => "*", "slash" => "/", "quotesingle" => "'",
+        "quoteleft" => "‘", "quoteright" => "’", "quotedblleft" => "“", "quotedblright" => "”",
+        "question" => "?", "exclam" => "!", "numbersign" => "#", "at" => "@", "bullet" => "•",
+        "less" => "<", "greater" => ">", "underscore" => "_", "dotlessi" => "ı",
+        "ae" => "æ", "oe" => "œ", "germandbls" => "ß", _ => "�"
+    }
+}
+
+priv fn font_word(d: [u8], mut p: u64, end: u64) -> [u8] {
+    while p < end && d[p] <= 32 { p += 1 }
+    let start = p
+    while p < end && d[p] > 32 { p += 1 }
+    d[start..p]
+}
+
+priv fn type1_map(d: [u8], offset: u64) -> FontMap {
+    let chars = Map.new<u32,str>()
+    let end = std.bytes.find(d,0,d.len(),"eexec")
+    let p = std.bytes.find(d,0,end,"/Encoding")
+    while p < end {
+        let line = p
+        while p < end && d[p] != 10 && d[p] != 13 { p += 1 }
+        let stop = p
+        if p < end { p += 1 }
+        let q = line
+        if !std.bytes.eq(font_word(d,mut q,stop),"dup") { continue }
+        let digits = font_word(d,mut q,stop)
+        if digits.len() == 0 || digits.len() > 3 { continue }
+        let code = std.num.parse_u64(std.text.from_utf8_lossy(digits)) catch { _ => 256u64 }
+        if code > 255 { continue }
+        let name = font_word(d,mut q,stop)
+        if name.len() < 2 || name.len() > 64 || name[0] != '/' { continue }
+        if !std.bytes.eq(font_word(d,mut q,stop),"put") { continue }
+        chars.insert(code.to_u32(),glyph_value(std.text.from_utf8_lossy(name[1..])))
+    }
+    FontMap { offset, width: 1, chars: move chars }
+}

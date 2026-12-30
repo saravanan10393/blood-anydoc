@@ -1,0 +1,20 @@
+name: Verify Wasm candidate
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: python3 tests/office.py
+      - run: python3 evaluation/check_limits.py
+      - run: node tests/compare.mjs | diff -u compatibility.txt -
+      - run: node bundle.mjs && git diff --exit-code -- docs/

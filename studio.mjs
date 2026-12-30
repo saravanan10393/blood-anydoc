@@ -13,9 +13,10 @@ const getFile = async path => {
 const readSample = async path => (await getFile('tests/'+path)).arrayBuffer()
 const benchmark = async () => (await getFile('benchmark.txt')).text()
 const spawn = () => new Worker('./worker.mjs',{type:'module'})
-let worker, result, current, sequence = 0
+let worker, timer, result, current, sequence = 0
 const save = el('save')
 function reset() {
+  clearTimeout(timer)
   worker?.terminate()
   if (save.hasAttribute('href')) URL.revokeObjectURL(save.href)
   save.removeAttribute('href')
@@ -27,6 +28,7 @@ function reset() {
   result = ''
 }
 function error(message) {
+  clearTimeout(timer)
   worker?.terminate()
   el('status').textContent = 'Conversion failed'
   el('preview').textContent = message
@@ -52,6 +54,7 @@ async function run(file, sample, button, json=false, reuse=false) {
     worker.onerror = () => { if (sequence===id) error('Could not start the conversion worker.') }
     worker.onmessage = ({data}) => {
       if (sequence!==id) return
+      clearTimeout(timer)
       worker.terminate()
       el('pdfTools').hidden = !data.pdf
       if(data.error) return error(data.error)
@@ -63,13 +66,15 @@ async function run(file, sample, button, json=false, reuse=false) {
       save.download = name+(json?'.json':'.md')
       save.hidden = false
     }
-    worker.postMessage({file,json,targetPages:el('range').value.trim()})
+    timer=setTimeout(()=>{ if(sequence===id) error('Conversion timed out after 30 seconds.') },30000)
+    worker.postMessage({file,json,layout:el('layout').value,targetPages:el('range').value.trim()})
   } catch(e) { if (sequence===id) error(e.message) }
 }
 el('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(result); el('copy').textContent='Copied' }
   catch { el('copy').textContent='Copy unavailable' }
 }
+el('layout').onchange = () => run(current.file,null,current.button,current.json,true)
 el('mode').onclick = () => run(current.file,null,current.button,!current.json,true)
 el('pdfTools').onsubmit = event => {
   event.preventDefault()

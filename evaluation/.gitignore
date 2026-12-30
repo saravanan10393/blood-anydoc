@@ -4,3 +4,6 @@ after/
 lite/
 before.wasm
 camelot.tar.gz
+analysis/
+holdout/
+validation/

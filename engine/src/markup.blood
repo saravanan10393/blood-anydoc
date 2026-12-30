@@ -23,8 +23,7 @@ priv fn paragraph(mut out: std.bytes.Bytes, text: str, level: u64, bullet: bool)
 
 priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes) -> bool fails { xml.Error } {
     let scanr = xml.Scanner.new()
-    scanr.push(data)
-    scanr.finish()
+    let cursor = 0u64
     let text = ""
     let level = 0u64
     let title = false
@@ -50,7 +49,15 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
     let total = 0u64
     loop {
         if out.len() > 64000000 || text.len() > 16777216 { return false }
-        let .Token { token } = scanr.next()? else { break }
+        let step = scanr.next()?
+        if step is .NeedMore {
+            let end = std.num.min(cursor+65536,data.len())
+            scanr.try_push(data[cursor..end])?
+            cursor = end
+            if cursor == data.len() { scanr.finish() }
+            continue
+        }
+        let .Token { token } = step else { break }
         let b = scanr.buffer()
         if token.kind is .Text | .Cdata {
             if capture || (html && in_body) {
@@ -238,5 +245,5 @@ priv fn office(data: [u8], k: i32, mut out: std.bytes.Bytes) -> bool fails { zip
     if k == 5 && z.find("xl/sharedStrings.xml") is .Some(_) {
         if !scan(z.bytes("xl/sharedStrings.xml",opts)?,k,mut strings,mut out)? { return false }
     }
-    read_parts(z,k,mut strings,mut out)?
+    read_parts(z,if k == 15 { 4 } else { k },k == 15,mut strings,mut out)?
 }

@@ -1,6 +1,6 @@
 import { initSync } from './index.mjs'
 const ready = fetch('./docs/anydoc.wasm').then(r=>r.arrayBuffer()).then(initSync)
-self.onmessage = async ({data:{file,json,targetPages}}) => {
+self.onmessage = async ({data:{file,json,targetPages,layout}}) => {
   let pdf = false
   try {
     if (file.size > 32*1024*1024) throw Error('Choose a file under 32 MiB')
@@ -10,8 +10,8 @@ self.onmessage = async ({data:{file,json,targetPages}}) => {
     pdf = !hint && bytes[0] === 37 && engine.formatFromBytes(bytes)==='pdf'
     const start = performance.now()
     const text = json
-      ? JSON.stringify(engine.pdfPages(bytes,{targetPages}),null,2)
-      : engine.toMarkdownBytes(bytes,hint)
+      ? JSON.stringify(engine.pdfPages(bytes,{targetPages,layout}),null,2)
+      : engine.toMarkdownBytes(bytes,hint,pdf?{layout}:{})
     self.postMessage({text,ms:performance.now()-start,pdf})
   } catch(e) { self.postMessage({error:e.message,pdf}) }
 }

@@ -31,6 +31,10 @@ priv fn hex_span(d: [u8], mut p: u64, end: u64) -> [u8] {
 
 priv fn read_code(d: [u8], mut p: u64, end: u64, width: u64) -> u32 fails { Error } {
     let digits = hex_span(d,mut p,end)
+    // Some simple font maps zero-extend one-byte codes to four hex digits.
+    if width == 1 && digits.len() == 4 && digits[0] == '0' && digits[1] == '0' {
+        return hex_word(digits[2..])?
+    }
     if digits.len() != 2*width { fail .Unsupported { what: "CMap code width" } }
     hex_word(digits)?
 }
@@ -94,7 +98,9 @@ priv fn parse_map(d: [u8], offset: u64, width: u64, mut budget: u64) -> FontMap 
         }
         p = end+terminator.len()
     }
-    if chars.len() == 0 { fail .Unsupported { what: "empty CMap" } }
+    if chars.len() == 0 && !(width == 2 && std.bytes.find(d,0,d.len(),"begincodespacerange") < d.len()) {
+        fail .Unsupported { what: "empty CMap" }
+    }
     FontMap { offset, width, chars: move chars }
 }
 priv fn scalar(mut out: std.bytes.Bytes, cp: u32) {
@@ -115,4 +121,20 @@ priv fn scalar(mut out: std.bytes.Bytes, cp: u32) {
 priv fn western(c: u32) -> u32 {
     let map: [u32; 32] = [8364,65533,8218,402,8222,8230,8224,8225,710,8240,352,8249,338,65533,381,65533,65533,8216,8217,8220,8221,8226,8211,8212,732,8482,353,8250,339,65533,382,376]
     if c >= 128 && c < 160 { map[c.to_u64()-128] } else { c }
+}
+
+
+// Unicode scalar values for the upper half of MacRoman.
+priv fn mac_roman(c: u32) -> u32 {
+    let codes: [u32;128] = [
+        196,197,199,201,209,214,220,225,224,226,228,227,229,231,233,232,
+        234,235,237,236,238,239,241,243,242,244,246,245,250,249,251,252,
+        8224,176,162,163,167,8226,182,223,174,169,8482,180,168,8800,198,216,
+        8734,177,8804,8805,165,181,8706,8721,8719,960,8747,170,186,937,230,248,
+        191,161,172,8730,402,8776,8710,171,187,8230,160,192,195,213,338,339,
+        8211,8212,8220,8221,8216,8217,247,9674,255,376,8260,8364,8249,8250,64257,64258,
+        8225,183,8218,8222,8240,194,202,193,203,200,205,206,207,204,211,212,
+        63743,210,218,219,217,305,710,732,175,728,729,730,184,733,731,711,
+    ]
+    if c < 128 { c } else { codes[c.to_u64()-128] }
 }
