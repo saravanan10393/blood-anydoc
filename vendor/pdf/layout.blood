@@ -136,7 +136,12 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
         let connected = st.nastaliq && pos.x-prev.x <= st.font_size &&
             a >= 3 && out.byte(a-3) >= 216 && out.byte(a-3) <= 219 &&
             out.byte(a) >= 216 && out.byte(a) <= 219
-        if connected || out.byte(a-2) == 32 || out.byte(a) == 32 || (a >= 3 && out.byte(a-3) == 194 && out.byte(a-2) == 160) ||
+        // Slash-delimited Latin acronyms are often emitted in their
+        // own text object. Keep the two halves in one bidi paragraph.
+        let boundary = st.nastaliq && pos.x-prev.x <= st.font_size &&
+            (out.byte(a-2) == 47 || out.byte(a) == 47 ||
+             out.byte(a-2) == 40 || out.byte(a) == 41 || out.byte(a-2) == 58)
+        if connected || boundary || out.byte(a-2) == 32 || out.byte(a) == 32 || (a >= 3 && out.byte(a-3) == 194 && out.byte(a-2) == 160) ||
             (end-a >= 2 && out.byte(a) == 194 && out.byte(a+1) == 160) {
             let buf = out.slice_mut(a-1,end)
             for j in 1..buf.len() { buf[j-1] = buf[j] }

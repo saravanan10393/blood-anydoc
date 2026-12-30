@@ -292,10 +292,10 @@ assert.equal(contentText('(A) Tj /Span << /ActualText (B) >> BDC 0 -20 Td (x) Tj
 // Stepped Nastaliq glyphs belong to the same word. A full line move
 // still separates rows, and a Latin identifier retains internal order.
 const stairMap='3 beginbfchar <0001> <06BA> <0002> <06CC> <0003> <0645> endbfchar'
-const stair=sample('BT /F1 12 Tf 1 0 0 -1 50 20 Tm <0001> Tj 6 10 Td <0002> Tj 4 -10 Td <0003> Tj 0 15 Td <000100020003> Tj ET',
+const stair=rise=>sample(`BT /F1 12 Tf 1 0 0 -1 50 20 Tm <0001> Tj 6 ${rise} Td <0002> Tj 4 -${rise} Td <0003> Tj 0 15 Td <000100020003> Tj ET`,
   '<< /Type /Font /BaseFont /ABCDEF+NotoNastaliqUrdu-Regular /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>',
   ['<< /Length '+stairMap.length+' >>\nstream\n'+stairMap+'\nendstream'])
-assert.equal(pdfPages(stair,{rtl:'auto'}).pages[0].text,'میں\nمیں')
+for(const rise of [10,13]) assert.equal(pdfPages(stair(rise),{rtl:'auto'}).pages[0].text,'میں\nمیں')
 for (const [paint,expected] of [
   ['ںیم PDF-23 ںیہ','ہیں PDF-23 میں'],
   ['ییوگدمآ شوخ هتسب\nناگدنهانپ','بسته خوش آمدگویی\nپناهندگان'],
@@ -355,3 +355,28 @@ const roman=sample('BT /F1 12 Tf <6F0E6365> Tj ET',
 assert.equal(pdfPages(roman).pages[0].text,'office')
 console.log('Versioned Noto subset recovery, font isolation, OT1 and partial WinAnsi maps passed.')
 assert.equal(pdfPages(notoSubset(197067,clippedDots.replace('<0244>', '<024400FB>'))).pages[0].text,'شے')
+
+// Rows with small baseline differences, an omitted interior value, and
+// labels painted last. Geometry can change layout, never raw page text.
+const unevenGrid=sample('BT /F1 10 Tf '+[
+  [100,600,'1'],[160,601,'2'],[220,600,'3'],[30,601,'East'],
+  [100,580,'4'],[220,581,'5'],[30,580,'West'],
+  [100,560,'6'],[160,561,'7'],[220,560,'8'],[30,561,'South']
+].map(([x,y,s])=>'1 0 0 1 '+x+' '+y+' Tm ('+s+') Tj').join(' ')+' ET')
+const unevenPage=pdfPages(unevenGrid,{layout:'auto'}).pages[0]
+assert.equal(unevenPage.text,pdfPages(unevenGrid).pages[0].text)
+assert.deepEqual(unevenPage.tables[0],[['East','1','2','3'],['West','4','','5'],['South','6','7','8']])
+assert.deepEqual(api.document(unevenGrid).pages[0].tables,unevenPage.tables)
+assert.match(toMarkdownBytes(unevenGrid,'pdf',{layout:'auto'}),/West \| 4 \|  \| 5/)
+const compact=unicodePage('East 12 15 18\nNorth 23 25 29\nSouth 13 15 17')
+assert.deepEqual(pdfPages(compact,{layout:'auto'}).pages[0].tables[0][0],['East','12','15','18'])
+const metricsMap='3 beginbfchar <01> <0041> <02> <0042> <03> <0043> endbfchar'
+const metricsPage=sample('BT /F1 1 Tf 9 0 0 9 50 700 Tm [<01> -50] TJ 0.85 0 Td [<02> -50] TJ 1.15 0 Td <03> Tj ET',
+  '<< /Subtype /Type1 /FirstChar 1 /Widths [800 800 600] /ToUnicode 6 0 R >>',
+  ['<< /Length '+metricsMap.length+' >>\nstream\n'+metricsMap+'\nendstream'])
+assert.equal(pdfPages(metricsPage).pages[0].text,'AB C')
+console.log('Staggered grid rows, empty cells, compact columns and measured glyph advances passed.')
+// Kerning is only a correction to measured widths. Without a font map
+// a small negative adjustment cannot establish a column boundary.
+const noMetrics=sample('BT /F1 1 Tf 9 0 0 9 50 700 Tm [(ABCDEFG) -5] TJ 3.4 0 Td (H) Tj ET')
+assert.equal(pdfPages(noMetrics).pages[0].text,'ABCDEFGH')

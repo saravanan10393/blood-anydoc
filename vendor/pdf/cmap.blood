@@ -10,6 +10,7 @@ priv struct FontMap {
     noto307: bool = false
     nastaliq: bool = false
     adobe_arabic: bool = false
+    advances: Vec<u32> = []
     chars: Map<u32,str>
 }
 

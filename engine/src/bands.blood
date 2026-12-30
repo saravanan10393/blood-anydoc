@@ -126,15 +126,25 @@ priv fn packed_fields(d: [u8], a: u64) -> (u64,u64,u64) {
     let b = std.bytes.find_byte(d,a,d.len(),10)
     if b-a > 2048 { return (b,b,0) }
     let tab = std.bytes.find_byte(d,a,b,9)
+    // A repeated label followed by digits can have no tab stop at
+    // all. Require a numeric suffix and the same three-row consensus.
+    let space = std.bytes.find_byte(d,a,tab,32)
+    let year = space-a == 4 && (d[a] == 49 || d[a] == 50)
+    if year {
+        for c in d[a+1..space] { if c < 48 || c > 57 { year = false } }
+    }
+    if (year || tab == b || (tab > a && d[tab-1] != 32)) && space > a && space+1 < tab && d[space+1] >= 48 && d[space+1] <= 57 {
+        tab = space
+    }
     if tab <= a || tab == b || tab-a > 120 { return (b,b,0) }
     let named = false
     for c in d[a..tab] {
         if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { named = true }
     }
-    if !named { return (b,b,0) }
+    if !named && !(year && tab == space) { return (b,b,0) }
     let fields = 0u64
     let inside = false
-    let split = false
+    let split = d[tab] == 32
     for i in tab+1..b {
         let c = d[i]
         if c == 9 || c == 32 {
@@ -142,7 +152,7 @@ priv fn packed_fields(d: [u8], a: u64) -> (u64,u64,u64) {
             inside = false
         } else {
             if !inside { fields += 1 }
-            if (c < 48 || c > 57) && c != 45 && c != 44 && c != 46 && c != 37 &&
+            if (c < 48 || c > 57) && c != 45 && c != 44 && c != 46 && c != 37 && c != 58 &&
                c != 40 && c != 41 && c != 226 && c != 128 && c != 147 && c != 148 { return (b,b,0) }
             inside = true
         }

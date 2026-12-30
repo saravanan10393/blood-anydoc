@@ -16,7 +16,7 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, order: i32, optio
     let raw = std.bytes.Bytes.new()
     let ends = Vec.new<u64>()
     let spatial = Vec.new<pdf.SpatialPage>()
-    pdf.extract_spatial(data,mut doc,pages,mut raw,mut ends,pdf.MAX_DOC_TEXT_DECODE,67108864,options > 0,mut spatial)?
+    pdf.extract_spatial(data,mut doc,pages,mut raw,mut ends,pdf.MAX_DOC_TEXT_DECODE,67108864,options > 0,mode != 0,mut spatial)?
     if json {
         out.push_str("{\"totalPages\":")
         out.push_u64(all.len())
@@ -66,10 +66,10 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, order: i32, optio
             std.json.push_str(mut out,page)
             if mode != 0 {
                 if order >= 0 && header.is_empty() && footer.is_empty() {
-                    render_page(page,mode,true,mut chunks,mut out)?
+                    layout_with_runs(spatial[i],page,mode,true,mut chunks,mut out)?
                 } else {
                     let logical = logical_pdf(cleaned(source,header,footer),if order < 0 { 0 } else { order },mut report)?
-                    render_page(logical,mode,true,mut chunks,mut out)?
+                    layout_with_runs(spatial[i],logical,mode,true,mut chunks,mut out)?
                 }
             }
             if report.ambiguous { out.push_str(",\"rtlOrderUncertain\":true") }
@@ -95,7 +95,7 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, order: i32, optio
         } else {
             recovered = true
             if mode == 0 { paragraph(mut out,page,0,false) }
-            else { render_page(if order < 0 { logical_pdf(page,0,mut report)? } else { page.clone() },mode,false,mut chunks,mut out)? }
+            else { layout_with_runs(spatial[i],if order < 0 { logical_pdf(page,0,mut report)? } else { page.clone() },mode,false,mut chunks,mut out)? }
         }
     }
     if json {

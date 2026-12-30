@@ -34,12 +34,16 @@ priv struct TextState {
     priv has_tm: bool,
     priv tm_y: f64,
     priv positioned: bool = false,
+    priv measured: f64 = 0.0,
+    priv known_width: bool = true,
+    priv kerned: bool = false,
     priv anchor: u64 = 0,
     priv singles: u64 = 0,
     priv replacement: bool = false,
     priv reversed: bool = false,
     priv displaced: u32 = 0,
     priv first_gid: u32 = 0,
+    priv shifted: bool = false,
     priv spacer: bool = false,
     priv dots: u32 = 0,
     priv dot_end: u64 = 0,
@@ -117,16 +121,16 @@ pub fn extract_all_text_with_limits(
 pub fn extract_indexed(data: [u8], mut doc: Doc, pages: [PageInfo],
     mut out: std.bytes.Bytes, mut ends: Vec<u64>, max_decode: u64, max_out: u64) fails { Error } {
     let skip = Vec.new<SpatialPage>()
-    extract_spatial(data,mut doc,pages,mut out,mut ends,max_decode,max_out,false,mut skip)?
+    extract_spatial(data,mut doc,pages,mut out,mut ends,max_decode,max_out,false,false,mut skip)?
 }
 
 pub fn extract_spatial(data: [u8], mut doc: Doc, pages: [PageInfo],
     mut out: std.bytes.Bytes, mut ends: Vec<u64>, max_decode: u64, max_out: u64,
-    locate: bool, mut spatial: Vec<SpatialPage>) fails { Error } {
+    locate: bool, grid: bool, mut spatial: Vec<SpatialPage>) fails { Error } {
     check_out_budget(out.len(), 0, max_out)?
     if locate && pages.len() > 10000 { fail .LimitExceeded { what: "positioned pages" } }
     let remaining = max_decode
-    let res = TextResources { locate }
+    let res = TextResources { locate, grid }
     let ops: Vec<ContentOp> = Vec.with_capacity(16)
     let tj: Vec<TjItem> = Vec.with_capacity(32)
     let combined = Vec.new<u8>()
@@ -301,7 +305,7 @@ pub fn extract_spatial(data: [u8], mut doc: Doc, pages: [PageInfo],
             }
         }
         check_out_budget(out.len(), 1, max_out)?
-        if locate {
+        if locate || grid {
             spatial.push(move res.spatial)
             res.spatial = SpatialPage {}
         }
@@ -319,6 +323,7 @@ priv const TEXT_RESOURCE_KEY_BYTES_LIMIT: str = "text resource dictionary key by
 /// searches, indirect-reference hops, and equal-length compared key bytes
 /// independently of the stream byte budgets, including on shared resources.
 priv struct TextResources {
+    priv grid: bool = false,
     priv locate: bool = false,
     priv positions_left: u64 = 100000,
     priv rectangles_left: u64 = 32768,
@@ -372,6 +377,26 @@ priv fn text_entry(data: [u8], mut doc: Doc, mut res: TextResources, dict: ObjId
 
 /// Reject at selection, before either the fast literal paths or the general
 /// string decoder can copy character codes. A font can also be set by `gs`.
+// Simple-font advance widths are in thousandths of text space.
+// Keep invalid or absent widths on the fallback spacing path.
+priv fn advances(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId) -> Vec<u32> fails { Error } {
+    let widths = Vec.new<u32>()
+    let .Some(fc) = text_entry(data,mut doc,mut res,font,"FirstChar")? else { return widths }
+    let .Int(first) = arena_get(doc.arena,fc) else { return widths }
+    if first < 0 || first > 255 { return widths }
+    let .Some(w) = text_entry(data,mut doc,mut res,font,"Widths")? else { return widths }
+    let .Array { start,len } = arena_get(doc.arena,w) else { return widths }
+    if len.to_u64()+first.to_u64() > 256 { return widths }
+    for _i in 0..first.to_u64() { widths.push(0) }
+    for i in 0..len.to_u64() {
+        let item = doc.arena.items[start.to_u64()+i]
+        if arena_get(doc.arena,item) is .Int(n) && n > 0 && n < 4096 {
+            widths.push(n.to_u32())
+        } else { widths.push(0) }
+    }
+    widths
+}
+
 priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: [u8], via_gs: bool) fails { Error } {
     let .Some(page) = res.page else { return }
     let .Some(resources) = text_resolve(data, mut doc, mut res, page)? else { return }
@@ -435,6 +460,7 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
             }
         }
         if parsed.chars.len() > 0 || width == 2 {
+            if width == 1 { parsed.advances = advances(data,mut doc,mut res,font)? }
             res.maps.push(move parsed)
             res.active = res.maps.len()
             return
@@ -492,7 +518,8 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
             chars.insert(code,move replacement)
             code += 1
         }
-        res.maps.push(FontMap { offset, width: 1, chars: move chars })
+        let metrics = advances(data,mut doc,mut res,font)?
+        res.maps.push(FontMap { offset, width: 1, advances: move metrics, chars: move chars })
         res.active = res.maps.len()
         return
     }
@@ -744,7 +771,7 @@ priv fn extract_page_text(
                 if q > dstart && (q == slen || !is_pdf_regular(stream[q])) {
                     if st.in_text {
                         let v: i64 = if neg { 0i64 - acc.to_i64() } else { acc.to_i64() }
-                        if arr_depth == 1u64 { if v <= -180i64 { push_tj_item(mut tj, .Kern(v.to_f64()))? } } else { push_content_op(mut ops, .Num(v.to_f64()))? }
+                        if arr_depth == 1u64 { push_tj_item(mut tj, .Kern(v.to_f64()))? } else { push_content_op(mut ops, .Num(v.to_f64()))? }
                     }
                     p = q; continue
                 }
@@ -753,7 +780,7 @@ priv fn extract_page_text(
                     while q < slen && (stream[q] - 48u8) < 10u8 { q += 1u64 }
                     if (q > f0 || f0 - 1u64 > dstart) && (q == slen || !is_pdf_regular(stream[q])) {
                         if st.in_text {
-                            if arr_depth == 1u64 { if neg { let rv = parse_pdf_real(stream, nstart, q); if rv <= -180.0 { push_tj_item(mut tj, .Kern(rv))? } } }
+                            if arr_depth == 1u64 { push_tj_item(mut tj, .Kern(parse_pdf_real(stream, nstart, q)))? }
                             else { push_content_op(mut ops, .Num(parse_pdf_real(stream, nstart, q)))? }
                         }
                         p = q; continue
@@ -968,6 +995,7 @@ priv fn push_out_byte(mut out: std.bytes.Bytes, b: u8, max_out: u64) fails { Err
 
 @inline
 priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind: StrKind, start: u64, end: u64, mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
+    if res.active == 0 || res.active > res.maps.len() { st.known_width = false }
     if res.active == 0 { emit_raw(stream,kind,start,end,mut out,max_out)?; return }
     let bytes = std.bytes.Bytes.new()
     emit_raw(stream,kind,start,end,mut bytes,max_out)?
@@ -1004,6 +1032,9 @@ priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind
             st.spacer = code >= 966 && code <= 985
             if !st.pos.flipped && out.len() == st.start { st.first_gid = code }
         }
+        if map.width == 1 && code.to_u64() < map.advances.len() && map.advances[code.to_u64()] > 0 {
+            st.measured += map.advances[code.to_u64()].to_f64()*st.font_size/1000.0
+        } else { st.known_width = false }
         let entry = map.chars.get(code) ?? ""
         if map.win_missing && entry.is_empty() && code >= 32 && code <= 126 {
             push_out_byte(mut out,code.to_u8(),max_out)?
@@ -1130,7 +1161,8 @@ priv fn dispatch_text_op(
     let c1 = stream[at + 1]
     if c0 == 'T' {
         let move_text = c1 == 'm' || c1 == 'd' || c1 == 'D' || c1 == '*'
-        if move_text && res.locate { position_run(mut res,st,out.view_of()) }
+        if move_text && (res.locate || res.grid) { position_run(mut res,st,out.view_of()) }
+        if c1 == 'f' && st.has_on_line { st.known_width = false }
         if c1 == 'f' || c1 == 'm' {
             st.nastaliq = res.active > 0 && res.active <= res.maps.len() && res.maps[res.active-1].nastaliq
         }
@@ -1153,6 +1185,8 @@ priv fn dispatch_text_op(
                                 if out.len() > before { st.has_on_line = true }
                             },
                             .Kern(k) => {
+                                st.kerned = true
+                                st.measured -= k*st.font_size/1000.0
                                 if k <= -180.0 && st.has_on_line {
                                     push_out_byte(mut out, if k <= -900.0 { 9u8 } else { 32u8 }, max_out)?
                                 }
@@ -1167,8 +1201,14 @@ priv fn dispatch_text_op(
                     st.tm_x += tx*st.tm_scale
                     st.tm_y += ty*st.tm_scale
                     let stepped = st.nastaliq
-                    let rise = if stepped && st.spacer && tx == 0.0 { 1.3 }
+                    // A raised component may be followed by an equal
+                    // downward move back to the nominal baseline.
+                    let lifted = stepped && st.pos.flipped && ty > 0.95*st.font_size &&
+                        ty < 1.35*st.font_size && (tx > 0.0 || st.spacer) && tx < 1.25*st.font_size
+                    let returning = st.shifted && f64_abs(st.tm_y-st.pos.y) < 0.25*st.font_size
+                    let rise = if lifted || returning || (stepped && st.spacer && tx == 0.0) { 1.35 }
                         else if stepped { 0.95 } else { 0.7 }
+                    st.shifted = lifted
                     if st.replacement || ((st.reversed || stepped) && f64_abs(ty) < rise*st.font_size &&
                         (!stepped || f64_abs(tx) < 32.0*st.font_size)) {
                         // A single marked glyph can be composed from pieces
@@ -1204,9 +1244,12 @@ priv fn dispatch_text_op(
                             }
                         }
                         let last = out.byte(out.len() - 1)
-                        let residual = tx - 0.48*count.to_f64()*st.font_size
+                        let measured = st.known_width && st.kerned && st.measured > 0.0 && st.tm_scale > 1.0
+                        let residual = if measured { tx-st.measured } else { tx - 0.48*count.to_f64()*st.font_size }
                         if residual > 2.6*st.font_size {
                             push_out_byte(mut out,9,max_out)?
+                        } else if measured {
+                            if residual > 0.16*st.font_size && last > 32 { push_out_byte(mut out,32,max_out)? }
                         } else if !advance && last != ' ' && last != '\n' && !(count >= 2 && st.tm_scale > 1.0 && residual < 0.13*st.font_size) {
                             push_out_byte(mut out, ' ', max_out)?
                         }
@@ -1249,11 +1292,14 @@ priv fn dispatch_text_op(
             }
         }
         if move_text {
+            st.measured = 0.0
+            st.kerned = false
+            st.known_width = true
             st.anchor = out.len()
             st.positioned = c1 != '*'
         }
     } else if c0 == 'E' && c1 == 'T' {
-        if res.locate { position_run(mut res,st,out.view_of()) }
+        if res.locate || res.grid { position_run(mut res,st,out.view_of()) }
         if st.nastaliq && res.active > 0 && res.active <= res.maps.len() && res.maps[res.active-1].noto307 {
             st.pos.noto = res.active
         }

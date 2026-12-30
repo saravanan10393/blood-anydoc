@@ -6,7 +6,7 @@ Release candidate for a document-to-Markdown port of [Firecrawl AnyDoc](https://
 
 **Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. The structured API includes retrieval chunks, PDF geometry, JPEG references and a Python binding. OCR and encrypted PDF support are excluded. This is an independent port.
 
-See the [current production assessment](evaluation/release/README.md) before deploying. On the current development build, all 10,032 source PDFs parsed, 186 were empty and overall token recall reached 97.39%. Across 50 manually transcribed Urdu passages, Blood recovered 367 of 377 tokens and 37 complete token sequences. Historical RTL extractor agreement fell to 73.62%. Production accuracy targets remain open. The [developer guide](DEVELOPERS.md#layout-and-quality) covers table and column modes, glyph confidence, chart data, speaker notes, worker deadlines and memory limits.
+See the [current production assessment](evaluation/release/README.md) before deploying. On 15,032 PDFs with OCR disabled, Blood returned zero parser errors and 271 empty results. Token recall was 97.36% against 98.60% for LiteParse. Blood recovered 80.05% of adjacent-cell pairs on ICDAR, 369 of 377 manually transcribed Urdu tokens and 43 of 50 complete passages. Historical RTL extractor agreement was 73.58%. Production accuracy targets remain open. The [developer guide](DEVELOPERS.md#layout-and-quality) covers table and column modes, glyph confidence, chart data, speaker notes, worker deadlines and memory limits.
 
 ## Structured extraction
 

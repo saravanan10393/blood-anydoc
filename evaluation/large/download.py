@@ -14,7 +14,7 @@ def fetch(url,out,r=None):
  raise RuntimeError('Could not download '+str(out))
 def download(i):
  start=pdf[i].header_offset
- end=pdf[min(i+100,10000)].header_offset
+ end=pdf[i+100].header_offset
  part=Path('segment'+str(i))
  if all((root/f'DocLayNet-{j:05d}.pdf').exists() for j in range(i,i+100)):return
  fetch(url,part,(start,end-1))
@@ -41,9 +41,13 @@ if __name__=='__main__':
   f.seek(7983803235)
   for suffix in ('1','2'): f.write(Path('central.zip.part'+suffix).read_bytes())
  pdf=[x for x in zipfile.ZipFile('sparse.zip').infolist() if x.filename.endswith('.pdf')]
- json.dump([x.filename for x in pdf[:10000]],open('docids.json','w'))
- with concurrent.futures.ThreadPoolExecutor(4) as ex:list(ex.map(download,range(0,10000,100)))
+ start=int(os.getenv("DOC_START","0"))
+ stop=int(os.getenv("DOC_STOP","10000"))
+ assert 0<=start<stop<len(pdf) and start%100==stop%100==0
+ json.dump([x.filename for x in pdf[start:stop]],open('docids.json','w'))
+ with concurrent.futures.ThreadPoolExecutor(4) as ex:list(ex.map(download,range(start,stop,100)))
 
+ if os.getenv("DOC_ONLY"): raise SystemExit
  sources=json.loads(Path(__file__).with_name('sources.json').read_text())
  for name,source in sources.items():
   fetch(source['url'],root/name)

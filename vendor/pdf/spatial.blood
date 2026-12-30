@@ -26,7 +26,7 @@ pub struct SpatialPage {
 }
 
 priv fn position_run(mut res: TextResources, st: TextState, d: [u8]) {
-    if !res.locate || st.anchor >= d.len() || !st.positioned { return }
+    if (!res.locate && !res.grid) || st.anchor >= d.len() || !st.positioned { return }
     if res.spatial.runs.len() >= 20000 || res.positions_left == 0 {
         res.spatial.truncated = true
         return

@@ -15,12 +15,19 @@ def rate(items,a,b):
 pdfs=rows('scores.csv')
 assert len({r['file'] for r in pdfs})==len(pdfs)==10032
 assert sum(int(r['pages']) for r in pdfs)==11966
+extension=rows('extra/scores.csv')
+assert sha in (root/'extra/corpus.txt').read_text().splitlines()[0]
+assert len(extension)==5000 and sum(int(r['pages']) for r in extension)==5000
+assert {r['file'] for r in extension}=={f'DocLayNet-{i:05d}.pdf' for i in range(10000,15000)}
+assert not {r['sha256'] for r in extension}.intersection(r['sha256'] for r in pdfs)
 rtl=read('rtl-results.json')
 assert {r['file'] for r in rtl}=={r['file'] for r in read('rtl-sources.json')}
 assert len(rtl)==26
 tables=[r for r in rows('structure.csv') if r['subset']=='data']
 assert len(tables)==67
 checks={
+    'additional token recall':(rate(extension,'blood_matched','tokens'),.969,.99),
+    'additional parse success':(sum(r['blood_status']!='error' for r in extension)/len(extension),.999,.999),
     'general token recall':(rate(pdfs,'blood_matched','tokens'),.969,.99),
     'general parse success':(sum(r['blood_status']!='error' for r in pdfs)/len(pdfs),.999,.999),
     'RTL token recall':(sum(r['blood']['matched'] for r in rtl)/sum(r['reference'] for r in rtl),.84,.99),
