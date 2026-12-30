@@ -25,11 +25,11 @@ assert.ok(result.pages[0].text.split('\n').includes(sentence))
 assert.ok(toMarkdownBytes(doc).includes(sentence))
 
 // Build a tiny one-page PDF to test layout without relying on a reference engine.
-function sample(content,font='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',extras=[],tags=false,filter='',form=false) {
+function sample(content,font='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',extras=[],tags=false,filter='',form=false,pageAttrs='') {
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R '+(tags?'/StructTreeRoot 6 0 R ':'')+'>>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>',
-    '<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> '+(form?'/XObject << /Example 6 0 R >> ':'')+'>> /Contents 5 0 R >>',
+    '<< '+pageAttrs+' /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> '+(form?'/XObject << /Example 6 0 R >> ':'')+'>> /Contents 5 0 R >>',
     font,
     '<< '+filter+' /Length '+content.length+' >>\nstream\n'+content+'\nendstream', ...extras
   ]
@@ -39,7 +39,7 @@ function sample(content,font='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetic
     xref+=String(pdf.length).padStart(10,'0')+' 00000 n \n'
     pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n'
   })
-  return Buffer.from(pdf+xref+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n')
+  return Buffer.from(pdf+xref+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n','latin1')
 }
 const example=sample([
   'BT /F1 12 Tf 1 0 0 1 30 700 Tm (Hello) Tj ET',
@@ -237,3 +237,54 @@ const topDown = sample([
 ].join('\n'),'<< /Type /Font /Subtype /TrueType /BaseFont /Demo /ToUnicode 6 0 R >>',
   [(()=>{const s='9 beginbfchar <01> <064B> <02> <FE8E> <03> <FE92> <04> <FEA3> <05> <FEAE> <06> <FEE3> <07> <FEA9> <08> <00A0> <09> <0034> endbfchar';return '<< /Length '+s.length+' >>\nstream\n'+s+'\nendstream'})()])
 assert.equal(pdfPages(topDown,{rtl:'auto'}).pages[0].text,'مرحباً\nمرحبا 4 د')
+
+// Text object state and marked content from top-down, multi-font producers.
+const contentText=s=>pdfPages(sample('BT /F1 12 Tf 20 600 Td '+s+' ET')).pages[0].text
+assert.equal(contentText('/Span << /ActualText <FEFF05E905DC05D505DD> >> BDC (garbage) Tj EMC'),'שלום')
+assert.equal(contentText('/Span << /ActualText (outer) >> BDC /Span << /ActualText (inner) >> BDC (x) Tj EMC (y) Tj EMC'),'outer')
+assert.equal(contentText('/Span << /ActualText <FEFFD83DDE00> >> BDC (xy) Tj EMC'),'😀')
+assert.equal(contentText('/Span << /ActualText <FEFF00> >> BDC (ok) Tj EMC'),'ok')
+assert.equal(contentText('/Span << /ActualText (broken) >> BDC (ok) Tj'),'ok')
+assert.equal(contentText('/Span << /ActualText (one) >> BDC (a) Tj 3 4 Td (b) Tj EMC (two) Tj'),'onetwo')
+const rksj='<< /Type /Font /Subtype /Type0 /Encoding /90ms-RKSJ-H /BaseFont /Demo >>'
+assert.equal(pdfPages(sample('BT /F1 12 Tf <4193FA967B> Tj ET',rksj)).pages[0].text,'A日本')
+assert.equal(mapped('0001','1 beginbfchar <0001> <05D0> endbfchar','/Subtype /Type0 /Encoding /Identity-V'),'א')
+assert.equal(mapped('00010002','2 beginbfchar <0001> <> <0002> <0000> endbfchar'),'��')
+const advanced=sample('BT /F1 11 Tf 1 0 0 -1 0 0 Tm 8 -52 Td <0001> Tj 6.7 0 Td <0002> Tj 7 0 Td <0003> Tj ET',
+  '<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>',
+  ['<< /Length '+range.length+' >>\nstream\n'+range+'\nendstream'])
+assert.equal(pdfPages(advanced).pages[0].text,'ABC')
+const arTable=unicodePage('اسم\tكمية\tسعر\nصنف\t١٢\t۳۴')
+assert.equal(pdfPages(arTable,{layout:'auto'}).pages[0].tables[0][1][2],'۳۴')
+const columns=unicodePage('يسار الأول\tيمين الأول\nيسار الثاني\tيمين الثاني')
+assert.equal(pdfPages(columns,{layout:'columns'}).pages[0].markdown,'يمين الأول\nيمين الثاني\n\nيسار الأول\nيسار الثاني')
+assert.equal(pdfPages(unicodePage('ةسردملا ةبتكملا باتكلا'),{rtl:'auto'}).pages[0].text,'الكتاب المكتبة المدرسة')
+const annotated=sample('BT /F1 12 Tf (Body) Tj ET',undefined,[
+  '<< /Subtype /Link /A << /S /URI /URI (https://example.org) >> >>',
+  '<< /Subtype /Text /Contents <FEFF05D005D1> >>',
+  '<< /Subtype /Widget /T (Name) /V (private) >>',
+  '<< /Subtype /Link /A << /S /URI /URI (javascript:alert) >> >>'
+],false,'',false,'/Annots [6 0 R 7 0 R 8 0 R 9 0 R]')
+assert.deepEqual(api.document(annotated).pages[0].annotations,[
+  {type:'link',text:'https://example.org'},{type:'note',text:'אב'},{type:'fieldName',text:'Name'}])
+assert.equal(pdfPages(annotated).pages[0].annotations,undefined)
+// A minimal embedded TrueType Unicode cmap format 4 maps U+05D0 to glyph 1.
+const ttf=Buffer.alloc(72)
+ttf.writeUInt32BE(65536);ttf.writeUInt16BE(1,4);ttf.write('cmap',12)
+ttf.writeUInt32BE(28,20);ttf.writeUInt32BE(44,24)
+ttf.writeUInt16BE(1,30);ttf.writeUInt16BE(3,32);ttf.writeUInt16BE(1,34);ttf.writeUInt32BE(12,36)
+;[4,32,0,4,4,1,0,1488,65535,0,1488,65535,65536-1487,1,0,0].forEach((n,i)=>ttf.writeUInt16BE(n,40+2*i))
+const cid=sample('BT /F1 12 Tf <0001> Tj ET','<< /Subtype /Type0 /Encoding /Identity-H /DescendantFonts [6 0 R] >>',[
+  '<< /Subtype /CIDFontType2 /CIDToGIDMap /Identity /FontDescriptor 7 0 R >>',
+  '<< /FontFile2 8 0 R >>',
+  '<< /Length 72 >>\nstream\n'+ttf.toString('latin1')+'\nendstream'])
+assert.equal(pdfPages(cid).pages[0].text,'א')
+console.log('ActualText, embedded TrueType, Japanese CID, RTL columns and annotation checks passed.')
+const band=unicodePage('North\n1\t2\t3\nSouth\n4\t5\t6\nEast\n7\t8\t9')
+assert.deepEqual(pdfPages(band,{layout:'auto'}).pages[0].tables[0][1],['South','4','5','6'])
+const led=unicodePage('0.99 .....  1,200   2  3\n0.95 .....  6 7 8')
+assert.deepEqual(pdfPages(led,{layout:'auto'}).pages[0].tables[0][0],['0.99','1,200','2','3'])
+const persian='این برای شما است که به خانه می‌روید'
+assert.equal(pdfPages(unicodePage(persian),{rtl:'auto'}).pages[0].text,persian)
+assert.equal(pdfPages(unicodePage('تسا امش یارب نیا'),{rtl:'auto'}).pages[0].text,'این برای شما است')
+assert.equal(contentText('(A) Tj /Span << /ActualText (B) >> BDC 0 -20 Td (x) Tj EMC'),'A\nB')

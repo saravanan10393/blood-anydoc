@@ -107,6 +107,29 @@ The zero-import Blood module uses Unicode 15.1 bidirectional classes, marks, mir
 
 Native Office and CSV readers keep logical Unicode text. RTF supports Unicode escapes, directional marks and declared Windows-1255 and Windows-1256 encodings. Font-specific legacy encodings can still need a mapping. No OCR runs.
 
+## Release candidate 2
+
+- PDF extraction reads bounded, direct ActualText strings in marked content. Empty Unicode destinations become replacement characters. A missing ToUnicode map may be recovered from a CIDFontType2 embedded TrueType Unicode format 4 cmap when the CID-to-glyph map is identity. The 90ms and 90pv RKSJ fallback uses a Windows Japanese table and can differ on variant-specific glyphs. Identity-V codes can be decoded, but vertical geometry still needs review.
+- Auto RTL also looks for recurring word-edge patterns and Persian function words. Direction is a heuristic. Check short headers, especially cover pages, and review PDFs with broken character maps. Automatic column ordering uses the majority first-strong direction in a detected prose block. Table layout can combine alternating labels and numeric rows, and recognize dot leaders in numeric reports. Check inferred grids against the original.
+- PDF document pages may contain `annotations` with `type` and `text`. Supported types are `link` (HTTP or HTTPS), `fieldName` (direct widget name only) and `note` (text annotation contents). Never execute these values or automatically open links. Treat notes as sensitive. Annotation parsing is best effort, capped at 1,024 entries per page and 16,384 per call. `annotationsIncomplete` flags parsing or budget failures.
+- DOCX ignores deleted and moved-away revision text. For internal header, footer, footnote and endnote relationships use `engine.toMarkdownBytes(bytes,'docx',{includeWordExtras:true})` or `--word-extras`. This appends parts once, without assigning them to pages. External relationships are skipped. PPTX extracts linked diagram text in XML order. XLSX prefers cached values and labels formulas with absent caches. It never evaluates formulas. Excel date formats, drawing order, nested tables and merged geometry remain incomplete.
+
+### Bounded processing
+
+The package includes TypeScript declarations. In Node, use a disposable worker for untrusted inputs. The following iterator snapshots the bytes, reads one page batch at a time and applies a deadline across the iteration, including time you spend consuming pages. It reparses the PDF per batch. The entire source must still fit the 32 MiB limit.
+
+```js
+import { pagesIsolated } from 'blood-anydoc/isolated'
+for await (const page of pagesIsolated(bytes, { batchSize: 8, timeoutMs: 30000, rtl: 'auto' })) {
+  if (page.rtlOrderUncertain || page.rtlPageInference) await queueReview(page)
+  else await save(page)
+}
+```
+
+Worker JavaScript heap limits do not cap Wasm linear memory. Use OS memory and CPU quotas plus concurrency limits for a service. Monitor timeouts, extraction errors, empty pages, replacement counts and uncertain order without logging source text.
+
+Build a local Python wheel with `python tools/wheel.py` using setuptools 77+ and wheel. Install the resulting wheel in dist. The packaged SDK bundles the same Wasm as the browser. On Wasmtime 36, `Engine(memory_bytes=134217728, fuel=100000000)` sets an example store memory ceiling and per-call fuel budget. Choose limits from your workload. Fuel counts Wasm work rather than wall time. Discard engines after traps. Use `markdown(data, 'docx', include_word_extras=True)` for the additional Word parts.
+
 ## Batch and language adapters
 
 ```js

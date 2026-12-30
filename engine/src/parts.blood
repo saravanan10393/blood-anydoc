@@ -84,7 +84,41 @@ priv fn read_parts(z: zip.Archive, k: i32, notes: bool, mut strings: Vec<str>, m
         let path = main_path(z)?
         if k == 3 {
             let doc = if path.is_empty() { "word/document.xml" } else { path.clone() }
-            return scan(z.bytes(doc,opts)?,k,mut strings,mut out)?
+            let body = z.bytes(doc,opts)?
+            if !scan(body,k,mut strings,mut out)? { return false }
+            if !notes { return true }
+            let dir = folder(doc)
+            let file = std.text.from_utf8_lossy(std.bytes.of_str(doc)[dir.len()..])
+            let rels = dir.clone()
+            rels.push("_rels/")
+            rels.push(file)
+            rels.push(".rels")
+            let .Some(idx) = z.find(rels) else { return true }
+            let total = body.len()+z.entries()[idx].uncompressed_size
+            let seen = Vec.new<u64>()
+            for rel in parts(z.bytes_at(idx,opts)?,"Relationship")? {
+                let title = if rel.label.ends_with("/header") { "Header" }
+                    else if rel.label.ends_with("/footer") { "Footer" }
+                    else if rel.label.ends_with("/footnotes") { "Footnotes" }
+                    else if rel.label.ends_with("/endnotes") { "Endnotes" }
+                    else { continue }
+                let .Some(index) = z.find(join_part(dir,rel.path)) else { continue }
+                let duplicate = false
+                for id in seen { if id == index { duplicate = true; break } }
+                if duplicate { continue }
+                if seen.len() >= 128 { return false }
+                seen.push(index)
+                total += z.entries()[index].uncompressed_size
+                if total > 67108864 { return false }
+                let extra = std.bytes.Bytes.new()
+                if !scan(z.bytes_at(index,opts)?,3,mut strings,mut extra)? { return false }
+                if extra.len() > 0 {
+                    if out.len()+extra.len()+32 > 64000000 { return false }
+                    paragraph(mut out,title,3,false)
+                    out.push_bytes(extra)
+                }
+            }
+            return true
         }
         root = folder(path)
         let file = std.text.from_utf8_lossy(std.bytes.of_str(path)[root.len()..])

@@ -84,7 +84,8 @@ priv fn slide_extras(z: zip.Archive, path: str, notes: bool, mut bytes: u64, mut
     if bytes > 67108864 { return false }
     for link in parts(z.bytes_at(idx,limits())?,"Relationship")? {
         let is_chart = link.label.ends_with("/chart")
-        if !is_chart && !(notes && link.label.ends_with("/notesSlide")) { continue }
+        let diagram = link.label.ends_with("/diagramData")
+        if !is_chart && !diagram && !(notes && link.label.ends_with("/notesSlide")) { continue }
         let target = join_part(dir,link.path)
         if link.path.starts_with("../") && dir.len() > 0 {
             let parent = folder(std.text.from_utf8_lossy(std.bytes.of_str(dir)[..dir.len()-1]))
@@ -101,7 +102,7 @@ priv fn slide_extras(z: zip.Archive, path: str, notes: bool, mut bytes: u64, mut
             if !scan(body,4,mut strings,mut note)? { return false }
             if note.len() > 0 {
                 if out.len()+note.len() > 64000000 { return false }
-                paragraph(mut out,"Speaker notes",3,false)
+                paragraph(mut out,if diagram { "Diagram" } else { "Speaker notes" },3,false)
                 out.push_bytes(note)
             }
         }

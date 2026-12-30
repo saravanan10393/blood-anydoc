@@ -59,6 +59,7 @@ priv fn utf16_value(d: [u8], delta: u32) -> str fails { Error } {
     for j in 0..(d.len()/4) {
         let cp = hex_word(d[j*4..j*4+4])?
         if j*4+4 == d.len() { cp += delta }
+        if cp == 0 { cp = 65533 }
         if cp > 65535 { fail .Unsupported { what: "CMap range overflow" } }
         if high > 0 && cp >= 56320 && cp <= 57343 {
             scalar(mut val,65536+1024*(high-55296)+cp-56320)
@@ -98,7 +99,10 @@ priv fn parse_map(d: [u8], offset: u64, width: u64, mut budget: u64) -> FontMap 
                 let cost = 64+digits.len()
                 if cost > budget { fail .LimitExceeded { what: "CMap expansion" } }
                 budget -= cost
-                let value = destination(digits,if array { 0u32 } else { code-lo })?
+                // A real empty destination (<>) is a missing glyph.
+                // A missing token remains a hard parse error.
+                let empty = digits.len() == 0 && p >= 2 && d[p-2] == '<' && d[p-1] == '>' && p < end
+                let value = if empty { "�" } else { destination(digits,if array { 0u32 } else { code-lo })? }
                 chars.insert(code,move value)
             }
             if array {

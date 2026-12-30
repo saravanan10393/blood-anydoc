@@ -46,6 +46,7 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, order: i32, optio
         if bottom*3 < ends.len()*2 { footer = "" }
     }
     let chunks = ChunkState { budget: if options > 8192 { options-8192 } else { options }, page: 1 }
+    let annotations_left = 16384u64
     let recovered = false
     let start = 0u64
     for i in 0..ends.len() {
@@ -74,7 +75,19 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, order: i32, optio
             if report.ambiguous { out.push_str(",\"rtlOrderUncertain\":true") }
             if report.inferred { out.push_str(",\"rtlPageInference\":true") }
             if report.reordered { out.push_str(",\"rtlReordered\":true") }
-            if options > 0 { geometry(spatial[i],mut out)? }
+            if options > 0 {
+                geometry(spatial[i],mut out)?
+                let items = pdf.annotations(data,mut doc,pages[i],mut annotations_left) catch { _ => {
+                    out.push_str(",\"annotationsIncomplete\":true")
+                    std.bytes.Bytes.new()
+                } }
+                if items.len() > 0 {
+                    layout_guard(out.len()+items.len()+32)?
+                    out.push_str(",\"annotations\":[")
+                    out.push_bytes(items)
+                    out.push_byte(']')
+                }
+            }
             if page.is_empty() { out.push_str(",\"hasText\":false}") }
             else { out.push_str(",\"hasText\":true}") }
         } else if page.is_empty() {

@@ -86,16 +86,16 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
     st.previous.valid = false
     if !pos.valid || a >= end || !st.has_on_line { return }
     // Top-down producers split one visual line at every font/script change.
-    // Only remove the line break at an explicit nonbreaking space and a
+    // Only remove the line break at an explicit space and a
     // contiguous baseline, never infer a word boundary from width alone.
     if pos.flipped {
         if !st.has_tm { return }
         st.previous = pos
         st.previous.x = st.tm_x
         st.previous.y = st.tm_y
-        if !prev.valid || !prev.flipped || a < 3 || out.byte(a-1) != 10 ||
+        if !prev.valid || !prev.flipped || a < 2 || out.byte(a-1) != 10 ||
            f64_abs(pos.y-prev.y) > 0.5 || pos.x <= prev.x || pos.x-prev.x > 1.5*st.font_size { return }
-        if (out.byte(a-3) == 194 && out.byte(a-2) == 160) ||
+        if out.byte(a-2) == 32 || out.byte(a) == 32 || (a >= 3 && out.byte(a-3) == 194 && out.byte(a-2) == 160) ||
             (end-a >= 2 && out.byte(a) == 194 && out.byte(a+1) == 160) {
             let buf = out.slice_mut(a-1,end)
             for j in 1..buf.len() { buf[j-1] = buf[j] }

@@ -25,7 +25,9 @@ priv fn measure_line(d: [u8], a: u64) -> Line {
             words = 0
             width += 1
         }
-        if c >= '0' && c <= '9' { digits = true }
+        if (c >= '0' && c <= '9') ||
+           (b+1 < d.len() && ((c == 217 && d[b+1] >= 160 && d[b+1] <= 169) ||
+                             (c == 219 && d[b+1] >= 176 && d[b+1] <= 185))) { digits = true }
         if c > 32 && space { words += 1 }
         space = c <= 32
         b += 1
@@ -65,6 +67,13 @@ priv fn quality(d: [u8], mut out: std.bytes.Bytes) {
 // mode 1 auto, 2 prefer columns, 3 prefer tables. Only contiguous
 // equal-width bands are eligible. Headings and footers stay in place.
 priv fn render_page(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
+    if mode != 2 && (std.bytes.find_byte(d,0,d.len(),9) < d.len() || std.bytes.find(d,0,d.len(),"....") < d.len()) {
+        let joined = table_bands(d)
+        render_bands(joined,mode,json,mut chunks,mut out)?
+    } else { render_bands(d,mode,json,mut chunks,mut out)? }
+}
+
+priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
     let md = std.bytes.Bytes.new()
     let p = 0u64
     let tables = 0u64
@@ -91,16 +100,27 @@ priv fn render_page(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut 
             }
         }
         let column = rows >= 2 && width <= 4 && (mode == 2 || (mode == 1 && rows >= 3 && prose*2 > rows))
-        let table = !column && rows >= 2 && (mode == 3 || (mode == 1 && rows >= 3 && numeric*2 >= rows))
+        let tabular = (rows >= 3 && numeric*2 >= rows) || (rows >= 2 && width >= 3 && numeric > 0 && prose == 0)
+        let table = !column && rows >= 2 && (mode == 3 || (mode == 1 && tabular))
         if column {
             columns += 1
+            // Geometric columns are emitted left-to-right. Read a block
+            // with an RTL majority from the rightmost column first.
+            let rtl_rows = 0u64
+            let q = p
+            while q < end {
+                let stop = std.bytes.find_byte(d,q,d.len(),10)
+                if direction(std.text.from_utf8_lossy(d[q..stop])) == "rtl" { rtl_rows += 1 }
+                q = stop+1
+            }
             for c in 0..width {
                 if c > 0 { md.push_byte(10) }
                 let a = p
                 while a < end {
                     let b = std.bytes.find_byte(d,a,d.len(),10)
                     let left = a
-                    for _i in 0..c { left = std.bytes.find_byte(d,left,b,9)+1 }
+                    let column_index = if rtl_rows*2 > rows { width-c-1 } else { c }
+                    for _i in 0..column_index { left = std.bytes.find_byte(d,left,b,9)+1 }
                     let right = std.bytes.find_byte(d,left,b,9)
                     md.push_bytes(d[left..right])
                     md.push_byte(10)

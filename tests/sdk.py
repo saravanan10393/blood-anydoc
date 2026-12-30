@@ -10,3 +10,12 @@ assert e.document(b'a,b\n1,2','csv')['pages'][0]['chunks'][0]['type']=='table'
 print('Python Wasm adapter passed')
 assert e.markdown(b,rtl='auto') == e.markdown(b)
 assert e.document(b,rtl='visual-rtl')['pages'][0]['text'] == d['pages'][0]['text']
+from wasmtime import Trap
+bounded=Engine(memory_bytes=128*1024**2, fuel=100_000_000)
+assert bounded.markdown(b)==e.markdown(b)
+tiny=Engine(fuel=100)
+try:
+    tiny.markdown(b)
+    raise AssertionError('fuel limit ignored')
+except Trap:
+    assert tiny.failed

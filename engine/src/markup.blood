@@ -32,6 +32,9 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
     let bold = false
     let italic = false
     let capture = false
+    let ignored = 0u64
+    let formula = ""
+    let in_formula = false
     let in_cell = false
     let row = false
     let col = 0u64
@@ -60,6 +63,8 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
         let .Token { token } = step else { break }
         let b = scanr.buffer()
         if token.kind is .Text | .Cdata {
+            if ignored > 0 { continue }
+            if in_formula { formula.push(xml.decode(token.content(b))); continue }
             if capture || (html && in_body) {
                 let s = xml.decode(token.content(b))
                 if bold { text.push("**") }
@@ -74,6 +79,12 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
         let tag = std.text.from_utf8_lossy(token.local(b))
         let start = !(token.kind is .EndTag)
         let end = !(token.kind is .StartTag)
+        // Current revision only. Do not leak deleted or moved-away text.
+        if ignored > 0 || (k == 3 && start && (tag == "del" || tag == "moveFrom")) {
+            if start { ignored += 1; if ignored > 512 { return false } }
+            if end { ignored -= 1 }
+            continue
+        }
         let heading = html && tag.len() == 2 && tag.byte(0) == 'h' && tag.byte(1) >= '1' && tag.byte(1) <= '6'
         let p = tag == "p" || heading || (html && tag == "li") || (odf && tag == "h")
         let tr = tag == "tr" || tag == "table-row" || (k == 5 && tag == "row")
@@ -107,6 +118,7 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
                 in_cell = true
                 if tag == "covered-table-cell" || number(attr(token,b,"number-columns-spanned")) > 1 { header = false }
                 text = ""
+                formula = ""
                 cell_type = attr(token,b,"t")
                 repeat = number(attr(token,b,"number-columns-repeated"))
                 if repeat == 0 { repeat = 1 }
@@ -164,6 +176,8 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
                 italic = attr(token,b,"i") == "1"
             }
             if tag == "tab" || tag == "s" && odf { text.push(" ") }
+            if k == 5 && tag == "f" && in_cell { in_formula = true }
+            if k == 3 && tag == "noBreakHyphen" { text.push("‑") }
             if tag == "br" || tag == "line-break" { text.push("  \n") }
         }
         if html && in_body {
@@ -174,6 +188,7 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
         if end {
             if depth == 0 { return false }
             depth -= 1
+            if k == 5 && tag == "f" { in_formula = false }
             if tag == "body" { in_body = false }
             if tag == "r" { bold = false; italic = false }
             if tag == "list" || tag == "ul" || tag == "ol" { if list > 0 { list -= 1 } }
@@ -188,6 +203,12 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
                 text = ""
             }
             if td && in_cell {
+                if k == 5 && text.is_empty() && !formula.is_empty() {
+                    // Never evaluate formulas. A missing cached value is
+                    // distinct from numeric zero and Boolean false.
+                    text = "Formula: =$formula"
+                    cell_type = ""
+                }
                 if cell_type == "s" && k == 5 {
                     let idx = number(text)
                     if idx < strings.len() { text = strings[idx].clone() }
@@ -230,7 +251,7 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
             }
         }
     }
-    depth == 0
+    depth == 0 && ignored == 0
 }
 
 priv fn office(data: [u8], k: i32, mut out: std.bytes.Bytes) -> bool fails { zip.Error, xml.Error } {
@@ -239,11 +260,11 @@ priv fn office(data: [u8], k: i32, mut out: std.bytes.Bytes) -> bool fails { zip
     let strings = Vec.new<str>()
 
     if k >= 6 && k <= 8 { return scan(z.bytes("content.xml",opts)?,k,mut strings,mut out)? }
-    if k == 3 && z.find("word/styles.xml") is .Some(_) {
+    if (k == 3 || k == 19) && z.find("word/styles.xml") is .Some(_) {
         outlines(z.bytes("word/styles.xml",opts)?,mut strings)?
     }
     if k == 5 && z.find("xl/sharedStrings.xml") is .Some(_) {
         if !scan(z.bytes("xl/sharedStrings.xml",opts)?,k,mut strings,mut out)? { return false }
     }
-    read_parts(z,if k == 15 { 4 } else { k },k == 15,mut strings,mut out)?
+    read_parts(z,if k == 15 { 4 } else if k == 19 { 3 } else { k },k == 15 || k == 19,mut strings,mut out)?
 }

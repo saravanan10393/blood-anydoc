@@ -2,19 +2,20 @@
 import {Worker} from 'node:worker_threads'
 
 export function convertIsolated(data,{timeoutMs=30000,signal,format,json=false,
-  layout='raw',rtl,targetPages='',includeNotes=false,structured=false,maxWords=256,stripHeaders=false}={}) {
+  layout='raw',rtl,targetPages='',includeNotes=false,includeWordExtras=false,structured=false,maxWords=256,stripHeaders=false}={}) {
   return new Promise((resolve,reject)=>{
     if(!(data instanceof Uint8Array) || !data.length || data.length>32*1024*1024)
       throw RangeError('Expected 1 byte to 32 MiB')
     if(!Number.isInteger(timeoutMs) || timeoutMs<1 || timeoutMs>2147483647)
       throw RangeError('Invalid timeout')
     if(signal?.aborted) throw signal.reason
+    if(includeWordExtras && (json || structured)) throw TypeError("Word extras require Markdown")
     if(structured && (json || targetPages || includeNotes || layout!=='raw')) throw TypeError('Conflicting document options')
     if(json && (includeNotes || (format && format!=='pdf'))) throw TypeError('JSON requires PDF')
     if(!json && targetPages) throw TypeError('targetPages requires JSON')
     const bytes=Uint8Array.from(data)
     const worker=new Worker(new URL('./isolated-worker.mjs',import.meta.url),{
-      workerData:{bytes,format,json,layout,rtl,targetPages,includeNotes,structured,maxWords,stripHeaders},
+      workerData:{bytes,format,json,layout,rtl,targetPages,includeNotes,includeWordExtras,structured,maxWords,stripHeaders},
       transferList:[bytes.buffer],execArgv:[],
       resourceLimits:{maxOldGenerationSizeMb:384}
     })
@@ -57,4 +58,30 @@ export async function* convertBatch(inputs,{concurrency=2,...options}={}){
     }
     while(pending.length)yield await pending.shift()
   }finally{local.abort()}
+}
+
+// Each request owns a disposable Wasm heap. Keep one response batch in
+// flight and use a single deadline for the entire iteration.
+export async function* pagesIsolated(data,{batchSize=8,signal,timeoutMs=30000,layout='raw',rtl}={}){
+  if(!Number.isInteger(batchSize)||batchSize<1||batchSize>256) throw RangeError('Invalid page batch size')
+  if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>2147483647) throw RangeError('Invalid timeout')
+  if(!(data instanceof Uint8Array)||!data.length||data.length>32*1024*1024) throw RangeError('Expected 1 byte to 32 MiB')
+  signal?.throwIfAborted()
+  const snapshot=Uint8Array.from(data)
+  const end=performance.now()+timeoutMs
+  function remaining(){
+    signal?.throwIfAborted()
+    const ms=Math.ceil(end-performance.now())
+    if(ms<=0)throw Object.assign(Error('Conversion timed out'),{code:'TIMEOUT'})
+    return ms
+  }
+  let total=1
+  for(let start=1;start<=total;){
+    const last=Math.min(total,start+batchSize-1)
+    const targetPages=start===last?String(start):start+'-'+last
+    const result=await convertIsolated(snapshot,{json:true,targetPages,layout,rtl,signal,timeoutMs:remaining()})
+    total=result.totalPages
+    for(const page of result.pages){remaining();yield page}
+    start=last+1
+  }
 }

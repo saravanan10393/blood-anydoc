@@ -1,0 +1,53 @@
+namespace pdf
+
+// Metadata only. Never dispatch actions, fetch destinations, or expose a
+// widget's value. Page count and output are bounded independently.
+priv fn annotation_string(data: [u8], mut doc: Doc, obj: ObjId, key: str) -> str fails { Error } {
+    let .Some(field) = tag_attr(data,mut doc,obj,key)? else { return "" }
+    let .Str(span) = arena_get(doc.arena,field) else { return "" }
+    if span.len > 4096 { return "" }
+    let raw = std.bytes.Bytes.new()
+    push_span(mut raw,data,doc.arena.pool,doc.objstm_pool,span)
+    actual_string(raw.view_of(),.LitRaw,0,raw.len())?
+}
+
+pub fn annotations(data: [u8], mut doc: Doc, page: PageInfo, mut remaining: u64) -> std.bytes.Bytes fails { Error } {
+    let out = std.bytes.Bytes.new()
+    let id = get_obj(data,mut doc,page.obj_num)?
+    let .Some(list) = tag_attr(data,mut doc,id,"Annots")? else { return out }
+    let .Array { start,len } = arena_get(doc.arena,list) else { return out }
+    if len > 1024 || len.to_u64() > remaining { fail .LimitExceeded { what: "annotations" } }
+    remaining -= len.to_u64()
+    for j in 0..len.to_u64() {
+        let raw = doc.arena.items[start.to_u64()+j]
+        let .Some(item) = resolve_existing(data,mut doc,raw)? else { continue }
+        let .Dict {len: count,..} = arena_get(doc.arena,item) else { continue }
+        if count > 128 { continue }
+        let .Some(kind) = tag_attr(data,mut doc,item,"Subtype")? else { continue }
+        let label = ""
+        let value = ""
+        if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Link") {
+            let .Some(action) = tag_attr(data,mut doc,item,"A")? else { continue }
+            let .Dict {len: keys,..} = arena_get(doc.arena,action) else { continue }
+            if keys > 64 { continue }
+            let .Some(tag) = tag_attr(data,mut doc,action,"S")? else { continue }
+            if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),tag,"URI") { continue }
+            value = annotation_string(data,mut doc,action,"URI")?
+            if !value.starts_with("https://") && !value.starts_with("http://") { continue }
+            label = "link"
+        } else if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Widget") {
+            label = "fieldName"
+            value = annotation_string(data,mut doc,item,"T")?
+        } else if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Text") {
+            label = "note"
+            value = annotation_string(data,mut doc,item,"Contents")?
+        }
+        if value.is_empty() { continue }
+        if out.len()+std.json.str_encoded_len(value)+48 > 1048576 { fail .LimitExceeded { what: "annotation text" } }
+        if out.len() > 0 { out.push_byte(',') }
+        out.push_str("{\"type\":\"$label\",\"text\":")
+        std.json.push_str(mut out,value)
+        out.push_byte('}')
+    }
+    out
+}

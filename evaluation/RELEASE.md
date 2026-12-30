@@ -1,4 +1,6 @@
-# Blood AnyDoc release candidate
+# Previous Blood AnyDoc release candidate
+
+See the [current assessment, results and open gates](release/README.md). The artifact checksums and CI description below are historical.
 
 **Recommendation** — Pilot on trusted, digitally authored documents. Preserve originals and review critical values. Automatic financial table ingestion, arbitrary public uploads and documents needing OCR remain outside the validated scope.
 

@@ -1,0 +1,652 @@
+[
+  {
+    "file": "Arabic_Yellow_Card_Cutout_Printable.pdf",
+    "lang": "ar",
+    "pages": 1,
+    "reference": 360,
+    "phrases": 0,
+    "baseline": {
+      "matched": 352,
+      "ms": 20.322,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 352,
+      "ms": 46.095,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 360,
+      "ms": 59.755,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "Flyer-KYR-Detained_Arabic.pdf",
+    "lang": "ar",
+    "pages": 2,
+    "reference": 387,
+    "phrases": 0,
+    "baseline": {
+      "matched": 6,
+      "ms": 30.802,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 378,
+      "ms": 148.234,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 241,
+      "ms": 48.441,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "Flyer-KYR-ICE-at-Workplace_AR.pdf",
+    "lang": "ar",
+    "pages": 2,
+    "reference": 249,
+    "phrases": 0,
+    "baseline": {
+      "matched": 0,
+      "ms": 5.513,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 249,
+      "ms": 31.055,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 144,
+      "ms": 44.885,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "Immigrant-Caregivers-Flyer-Arabic.pdf",
+    "lang": "ar",
+    "pages": 2,
+    "reference": 308,
+    "phrases": 0,
+    "baseline": {
+      "matched": 91,
+      "ms": 11.418,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 304,
+      "ms": 128.495,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 247,
+      "ms": 44.29,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "July-2026-TSA-KYR-Flyer-ARABIC.pdf",
+    "lang": "ar",
+    "pages": 2,
+    "reference": 298,
+    "phrases": 0,
+    "baseline": {
+      "matched": 1,
+      "ms": 7.835,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 289,
+      "ms": 2.898,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 293,
+      "ms": 33.09,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "KYR-with-ICE-2026-Arabic.pdf",
+    "lang": "ar",
+    "pages": 16,
+    "reference": 1092,
+    "phrases": 1,
+    "baseline": {
+      "matched": 15,
+      "ms": 28.583,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 1007,
+      "ms": 23.785,
+      "error": false,
+      "found": 1
+    },
+    "lite": {
+      "matched": 1073,
+      "ms": 168.919,
+      "error": false,
+      "found": 1
+    }
+  },
+  {
+    "file": "KYR-with-ICE-2026-Urdu.pdf",
+    "lang": "ur",
+    "pages": 16,
+    "reference": 3422,
+    "phrases": 2,
+    "baseline": {
+      "matched": 873,
+      "ms": 43.492,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 618,
+      "ms": 76.872,
+      "error": false,
+      "found": 2
+    },
+    "lite": {
+      "matched": 1289,
+      "ms": 211.491,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "MOIA-QR-Code-Flyer_8.5x11_AR.pdf",
+    "lang": "ar",
+    "pages": 1,
+    "reference": 79,
+    "phrases": 0,
+    "baseline": {
+      "matched": 0,
+      "ms": 22.155,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 79,
+      "ms": 82.245,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 40,
+      "ms": 38.378,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "MOIA-QR-Code-Flyer_8.5x11_Urdu.pdf",
+    "lang": "ur",
+    "pages": 1,
+    "reference": 115,
+    "phrases": 0,
+    "baseline": {
+      "matched": 1,
+      "ms": 10.37,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 113,
+      "ms": 8.341,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 75,
+      "ms": 30.693,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "MOIA-QR-Code-Palmcard_5x7_AR.pdf",
+    "lang": "ar",
+    "pages": 2,
+    "reference": 83,
+    "phrases": 0,
+    "baseline": {
+      "matched": 0,
+      "ms": 10.07,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 83,
+      "ms": 8.944,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 53,
+      "ms": 28.872,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "MOIA-QR-Code-Palmcard_5x7_UR.pdf",
+    "lang": "ur",
+    "pages": 2,
+    "reference": 122,
+    "phrases": 0,
+    "baseline": {
+      "matched": 1,
+      "ms": 13.917,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 120,
+      "ms": 9.253,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 97,
+      "ms": 28.864,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "MOIA-QR-Code-Poster_11x17_AR.pdf",
+    "lang": "ar",
+    "pages": 1,
+    "reference": 79,
+    "phrases": 0,
+    "baseline": {
+      "matched": 0,
+      "ms": 7.921,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 79,
+      "ms": 11.083,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 31,
+      "ms": 28.728,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "MOIA-QR-Code-Poster_11x17_Urdu.pdf",
+    "lang": "ur",
+    "pages": 1,
+    "reference": 115,
+    "phrases": 0,
+    "baseline": {
+      "matched": 1,
+      "ms": 8.16,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 113,
+      "ms": 12.7,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 63,
+      "ms": 33.0,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "New-York-Immigrant-Family-Unity-Project-Arabic.pdf",
+    "lang": "ar",
+    "pages": 1,
+    "reference": 72,
+    "phrases": 0,
+    "baseline": {
+      "matched": 21,
+      "ms": 5.963,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 68,
+      "ms": 7.401,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 47,
+      "ms": 22.352,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "Rapid-Response-Legal-Collaborative-Flyer-Arabic.pdf",
+    "lang": "ar",
+    "pages": 2,
+    "reference": 138,
+    "phrases": 0,
+    "baseline": {
+      "matched": 10,
+      "ms": 2.869,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 134,
+      "ms": 3.462,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 85,
+      "ms": 24.829,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "Removal-Order-Arabic.pdf",
+    "lang": "ar",
+    "pages": 1,
+    "reference": 70,
+    "phrases": 2,
+    "baseline": {
+      "matched": 10,
+      "ms": 1.406,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 70,
+      "ms": 1.728,
+      "error": false,
+      "found": 2
+    },
+    "lite": {
+      "matched": 41,
+      "ms": 18.627,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "Sanctuary-City-Laws-2026-Arabic.pdf",
+    "lang": "ar",
+    "pages": 10,
+    "reference": 484,
+    "phrases": 0,
+    "baseline": {
+      "matched": 7,
+      "ms": 9.689,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 438,
+      "ms": 14.103,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 471,
+      "ms": 54.173,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "Sanctuary-City-Laws-2026-Urdu.pdf",
+    "lang": "ur",
+    "pages": 10,
+    "reference": 1002,
+    "phrases": 1,
+    "baseline": {
+      "matched": 580,
+      "ms": 9.904,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 768,
+      "ms": 14.25,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 544,
+      "ms": 89.386,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "Urdu_Yellow_Card_Cutout_Printable.pdf",
+    "lang": "ur",
+    "pages": 1,
+    "reference": 520,
+    "phrases": 0,
+    "baseline": {
+      "matched": 0,
+      "ms": 0,
+      "error": true,
+      "found": 0
+    },
+    "blood": {
+      "matched": 462,
+      "ms": 10.684,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 368,
+      "ms": 74.817,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "What-to-do-ifdetained-2026-Arabic.pdf",
+    "lang": "ar",
+    "pages": 22,
+    "reference": 1228,
+    "phrases": 0,
+    "baseline": {
+      "matched": 8,
+      "ms": 25.595,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 1127,
+      "ms": 34.0,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 1196,
+      "ms": 120.779,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "What-to-do-ifdetained-2026-Urdu.pdf",
+    "lang": "ur",
+    "pages": 22,
+    "reference": 2426,
+    "phrases": 0,
+    "baseline": {
+      "matched": 1438,
+      "ms": 22.23,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 1951,
+      "ms": 23.733,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 1388,
+      "ms": 184.646,
+      "error": false,
+      "found": 0
+    }
+  },
+  {
+    "file": "irs-ar.pdf",
+    "lang": "ar",
+    "pages": 2,
+    "reference": 1545,
+    "phrases": 3,
+    "baseline": {
+      "matched": 16,
+      "ms": 6.351,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 1512,
+      "ms": 8.688,
+      "error": false,
+      "found": 1
+    },
+    "lite": {
+      "matched": 1093,
+      "ms": 52.115,
+      "error": false,
+      "found": 3
+    }
+  },
+  {
+    "file": "refugee_pack_farsi.pdf",
+    "lang": "fa",
+    "pages": 20,
+    "reference": 4028,
+    "phrases": 2,
+    "baseline": {
+      "matched": 659,
+      "ms": 67.299,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 3969,
+      "ms": 80.755,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 3925,
+      "ms": 378.996,
+      "error": false,
+      "found": 2
+    }
+  },
+  {
+    "file": "sitedocs_employment-rights-employees-feb17.pdf",
+    "lang": "he",
+    "pages": 2,
+    "reference": 845,
+    "phrases": 3,
+    "baseline": {
+      "matched": 791,
+      "ms": 7.585,
+      "error": false,
+      "found": 3
+    },
+    "blood": {
+      "matched": 791,
+      "ms": 3.297,
+      "error": false,
+      "found": 3
+    },
+    "lite": {
+      "matched": 843,
+      "ms": 59.528,
+      "error": false,
+      "found": 3
+    }
+  },
+  {
+    "file": "workers-rights_contractors-and-private-bureaus_rights-contractor-personnel-contractors-9a-heb.pdf",
+    "lang": "he",
+    "pages": 4,
+    "reference": 1227,
+    "phrases": 2,
+    "baseline": {
+      "matched": 1227,
+      "ms": 6.438,
+      "error": false,
+      "found": 2
+    },
+    "blood": {
+      "matched": 1227,
+      "ms": 6.704,
+      "error": false,
+      "found": 2
+    },
+    "lite": {
+      "matched": 1187,
+      "ms": 60.85,
+      "error": false,
+      "found": 2
+    }
+  },
+  {
+    "file": "workers-rights_work-flexibility.pdf",
+    "lang": "he",
+    "pages": 12,
+    "reference": 6162,
+    "phrases": 2,
+    "baseline": {
+      "matched": 6162,
+      "ms": 41.699,
+      "error": false,
+      "found": 0
+    },
+    "blood": {
+      "matched": 6162,
+      "ms": 67.004,
+      "error": false,
+      "found": 0
+    },
+    "lite": {
+      "matched": 5997,
+      "ms": 272.45,
+      "error": false,
+      "found": 0
+    }
+  }
+]

@@ -1,6 +1,8 @@
 {
   "devDependencies": {
-    "@firecrawl/anydoc-wasm": "^0.2.5"
+    "@firecrawl/anydoc-wasm": "^0.2.5",
+    "playwright": "^1.56.1",
+    "typescript": "^5.9.3"
   },
   "scripts": {
     "test": "node tests/test.mjs && node tests/pages.mjs && node tests/isolated.mjs && node tests/studio.mjs",
@@ -9,10 +11,12 @@
     "build": "./build.sh",
     "site": "node bundle.mjs",
     "compare:pdf": "node tests/liteparse.mjs",
+    "types": "tsc --noEmit --strict --module nodenext --target es2022 tests/sdk.mts",
+    "browsers": "node tests/browser.mjs chromium firefox webkit",
     "stress": "node tests/mutations.mjs"
   },
   "name": "blood-anydoc",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0-rc.2",
   "description": "Zero-import document extraction and retrieval chunks in Blood WebAssembly",
   "license": "MIT",
   "type": "module",
@@ -23,6 +27,8 @@
   },
   "files": [
     "index.mjs",
+    "index.d.mts",
+    "isolated.d.mts",
     "isolated.mjs",
     "isolated-worker.mjs",
     "docs/anydoc.wasm",

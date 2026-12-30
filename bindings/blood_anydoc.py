@@ -3,7 +3,7 @@ import json
 from contextlib import contextmanager
 from pathlib import Path
 
-from wasmtime import Store, Module, Instance
+from wasmtime import Config, Engine as Runtime, Store, Module, Instance, Trap
 
 FORMATS = (None, 'csv', 'rtf', 'docx', 'pptx', 'xlsx', 'odt', 'odp', 'ods',
            'epub', 'pdf', 'doc', 'ppt', 'xls', 'xlsb')
@@ -12,9 +12,22 @@ MAX = 64 * 1024**2
 
 
 class Engine:
-    def __init__(self, wasm=None):
-        self.store = Store()
-        module = Module.from_file(self.store.engine, str(wasm or Path(__file__).resolve().parents[1]/'docs/anydoc.wasm'))
+    def __init__(self, wasm=None, *, memory_bytes=None, fuel=None):
+        for limit in (memory_bytes, fuel):
+            if limit is not None and (type(limit) is not int or not 1 <= limit < 2**63):
+                raise ValueError("Expected positive integer budget")
+        self.fuel = fuel
+        self.failed = False
+        config = Config()
+        config.consume_fuel = fuel is not None
+        self.store = Store(Runtime(config))
+        if memory_bytes is not None:
+            self.store.set_limits(memory_size=memory_bytes)
+        if fuel is not None:
+            self.store.set_fuel(fuel)
+        source = Path(__file__).resolve()
+        local = source.with_name('anydoc.wasm')
+        module = Module.from_file(self.store.engine, str(wasm or (local if local.exists() else source.parents[1]/'docs/anydoc.wasm')))
         if module.imports:
             raise ValueError('Expected zero-import Wasm')
         self.exports = Instance(self.store, module, []).exports(self.store)
@@ -27,10 +40,25 @@ class Engine:
             raise MemoryError('Wasm allocation failed')
         try:
             yield ptr
+        except Trap:
+            self.failed = True
+            raise
         finally:
-            self.exports['blood_free'](self.store, ptr, size)
+            if not self.failed:
+                self.exports['blood_free'](self.store, ptr, size)
 
     def _run(self, name, data, *args):
+        if self.failed:
+            raise RuntimeError('Discard a trapped engine')
+        if self.fuel is not None:
+            self.store.set_fuel(self.fuel)
+        try:
+            return self._invoke(name, data, *args)
+        except Trap:
+            self.failed = True
+            raise
+
+    def _invoke(self, name, data, *args):
         if not isinstance(data, (bytes,bytearray)) or not 0 < len(data) <= MAX//2:
             raise ValueError('Expected 1 byte to 32 MiB')
         size = min(MAX, 2*len(data)+256)
@@ -45,7 +73,11 @@ class Engine:
                         return self.memory.read(self.store, output, output+n).decode('utf8')
                     size = n
 
-    def markdown(self, data, format=None, *, rtl=None):
+    def markdown(self, data, format=None, *, rtl=None, include_word_extras=False):
+        if include_word_extras:
+            if format not in (None, 'docx') or rtl is not None:
+                raise ValueError('Word extras require DOCX Markdown')
+            return self._run('convert', data, 19)
         if rtl is not None:
             if format not in (None, 'pdf'):
                 raise ValueError('rtl requires PDF')

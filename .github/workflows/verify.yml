@@ -1,22 +1,87 @@
 name: Verify Wasm candidate
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1'
 permissions:
   contents: read
 jobs:
   regression:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm test
+      - run: npm run types
       - run: npm run stress
       - run: npm pack --dry-run
       - run: python3 tests/office.py
       - run: python3 evaluation/check_limits.py
+      - run: python3 evaluation/release/check.py
       - run: node tests/compare.mjs | diff -u compatibility.txt -
       - run: node bundle.mjs && git diff --exit-code -- docs/
+      - if: github.event_name == 'schedule'
+        run: MUTATIONS=2000 SEED=${{ github.run_id }} npm run stress
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'setuptools>=77' wheel wasmtime==36.0.0
+      - run: python tools/wheel.py
+      - run: python -m pip install --no-deps dist/*.whl
+      - run: python tests/sdk.py
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run browsers
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Verify and unpack Blood 0.0.27
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang-19 lld-19
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz -o toolchain.tgz
+          echo 'cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a  toolchain.tgz' | sha256sum -c -
+          mkdir toolchain
+          tar -xzf toolchain.tgz -C toolchain
+          echo "$RUNNER_TEMP/toolchain" >> "$GITHUB_PATH"
+      - name: Build and test from source
+        env:
+          BLOOD_CC: /usr/bin/clang-19
+          BLOOD_WASM_LD: /usr/bin/wasm-ld-19
+        run: |
+          blood check anydoc
+          ./build.sh
+          sha256sum docs/anydoc.wasm
+          npm test
+          python3 tests/office.py
+          node tests/compare.mjs | diff -u compatibility.txt -

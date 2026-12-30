@@ -1,6 +1,6 @@
 Package {
     name: "anydoc"
-    version: "0.2.0-rc.1"
+    version: "0.2.0-rc.2"
     caps: []
     deps: [Dep { name: "zip", caps: [] }, Dep { name: "pdf", caps: [] }, Dep { name: "xml", caps: [] }, Dep { name: "csv", caps: [] }]
     ffi: Ffi { symbols: ["convert", "detect", "pdf_pages", "pdf_layout", "document", "pdf_ordered", "document_ordered"] }

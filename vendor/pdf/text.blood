@@ -35,6 +35,9 @@ priv struct TextState {
     priv tm_y: f64,
     priv positioned: bool = false,
     priv anchor: u64 = 0,
+    priv singles: u64 = 0,
+    priv replacement: bool = false,
+    priv reversed: bool = false,
     priv tm_x: f64 = 0.0,
     priv font_size: f64 = 12.0,
     priv tm_scale: f64 = 1.0,
@@ -139,7 +142,10 @@ pub fn extract_spatial(data: [u8], mut doc: Doc, pages: [PageInfo],
             let (cnum, resolved) = resolve_obj_with_num(data, mut doc, cid)?
             match arena_get(doc.arena, resolved) {
                 .Stream { dict, data_src: .Main, data_start, data_len } => {
-                    if cnum != 0 && cnum == last_obj {
+                    if data_len == 0 {
+                        // Empty content streams carry no operators, even
+                        // when exported with a redundant Filter entry.
+                    } else if cnum != 0 && cnum == last_obj {
                         let slen = last_decoded.len()
                         if slen > remaining {
                             fail .LimitExceeded { what: "cumulative decoded text stream size" }
@@ -382,7 +388,13 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
     let enc = text_entry(data,mut doc,mut res,font,"Encoding")?
     if width == 2 {
         let .Some(id) = enc else { fail .Unsupported { what: "CID encoding" } }
-        if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"Identity-H") {
+        if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"90ms-RKSJ-H") ||
+           obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"90pv-RKSJ-H") {
+            res.active = 4294967291
+            return
+        }
+        if !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"Identity-H") &&
+           !obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"Identity-V") {
             fail .Unsupported { what: "CID encoding" }
         }
     }
@@ -411,6 +423,7 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
     // replacement per unknown CID. Identity-H always uses two-byte codes.
     if width == 2 {
         res.active = 4294967293
+        identity_font(data,mut doc,mut res,font)?
         return
     }
     if enc is .Some(id) && obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),id,"WinAnsiEncoding") {
@@ -501,7 +514,7 @@ priv fn skip_non_text(stream: [u8], p0: u64, slen: u64) -> u64 {
             if q > d0 && (q == slen || CHAR_CLASS[stream[q].to_u64()] != 0u8) && !(q == d0 + 1u64 && stream[d0] == '.') { p = q; continue }
             break
         }
-        if b != '.' && b != 'B' && CHAR_CLASS[b.to_u64()] == 0u8 {
+        if b != '.' && b != 'B' && b != 'q' && b != 'Q' && b != 'E' && CHAR_CLASS[b.to_u64()] == 0u8 {
             p += 1u64; while p < slen && CHAR_CLASS[stream[p].to_u64()] == 0u8 { p += 1u64 }; continue
         }
         break
@@ -605,6 +618,9 @@ priv fn extract_page_text(
     let lex = Lexer.new(0, stream.len())
     let resource_name: Option<(u64, u64)> = .None
     let name = std.bytes.Bytes.new()
+    // Font selection is part of the graphics state, even outside BT.
+    let marks = Actual {}
+    let fonts = Vec.new<u64>()
     let st = TextState { in_text: false, has_on_line: false, has_tm: false, tm_y: 0.0 }
     let arr_depth: u64 = 0; let arr_start: u64 = 0; let in_top_arr: bool = false
     let dict_depth: u64 = 0; let open_kinds: [u8; 128] = [0u8; 128]; let open_len: u64 = 0
@@ -689,6 +705,19 @@ priv fn extract_page_text(
                 while q < slen && is_pdf_regular(stream[q]) { q += 1u64 }
                 let kl = q - p
                 if arr_depth == 0u64 && !(kl == 2u64 && b == 'B' && stream[p + 1u64] == 'I') {
+                    if kl == 3 || !marks.pending.is_empty() {
+                        if marks.reversed == 0 && std.bytes.eq(stream[p..q],"BMC") &&
+                           resource_name is .Some((from,to)) && std.bytes.eq(stream[from..to],"ReversedChars") {
+                            marks.reversed = marks.depth+1
+                        }
+                        marked_op(stream[p..q],mut marks,mut st,mut out,max_out)?
+                    }
+                    if kl == 1 && b == 'q' {
+                        if fonts.len() >= 1024 { fail .DepthLimitExceeded }
+                        fonts.push(res.active)
+                    } else if kl == 1 && b == 'Q' && fonts.len() > 0 {
+                        res.active = fonts.pop() catch { _ => 0 }
+                    }
                     if res.page is .Some(_) {
                         // Contents streams must split at token boundaries. Don't
                         // silently lose a font change on a broken name or Tf.
@@ -718,7 +747,16 @@ priv fn extract_page_text(
                         if kl == 2u64 && b == 'T' && stream[p + 1u64] == '*' {
                             if st.has_on_line { push_out_byte(mut out, '\n', max_out)?; st.has_on_line = false }
                         } else {
+                            let before = out.len()
+                            st.replacement = marks.owner != 0 && before > marks.offset
+                            st.reversed = marks.reversed != 0
                             dispatch_text_op(mut res,stream, p, kl, ops.view_of(), tj.view_of(), mut st, mut out, max_out)?
+                            // Preserve a line or cell boundary before the
+                            // first marked glyph when the span starts at Td.
+                            if marks.owner != 0 && before == marks.offset && kl == 2 && b == 'T' &&
+                               (stream[p+1] == 'm' || stream[p+1] == 'd' || stream[p+1] == 'D') {
+                                marks.offset = out.len()
+                            }
                         }
                         clear_op_state(mut ops, mut tj, mut in_top_arr, mut arr_start, mut resource_name)
                     }
@@ -730,9 +768,18 @@ priv fn extract_page_text(
         lex.pos = p
         let tok = next_token(stream, mut lex)?
         p = lex.pos
+        if marks.key {
+            marks.key = false
+            if tok.kind is .HexStr {
+                marks.pending = actual_string(stream,.Hex,tok.start,tok.end)?
+            } else if tok.kind is .LitStr { needs_decode } {
+                marks.pending = actual_string(stream,if needs_decode { .LitEsc } else { .LitRaw },tok.start,tok.end)?
+            }
+        }
         match tok.kind {
             .Eof => break,
             .LDict => {
+                if dict_depth == 0 { marks.pending = "" }
                 if dict_depth >= MAX_DEPTH || open_len >= 128 { fail .DepthLimitExceeded }
                 dict_depth += 1
                 open_kinds[open_len] = 1u8
@@ -809,6 +856,9 @@ priv fn extract_page_text(
                 }
             },
             .Name { .. } => {
+                if dict_depth == 1 && arr_depth == 0 && std.bytes.eq(stream[tok.start..tok.end],"ActualText") {
+                    marks.key = true
+                }
                 if dict_depth == 0 && arr_depth == 0 && st.in_text {
                     push_content_op(mut ops, .Other)?
                 }
@@ -861,6 +911,7 @@ priv fn emit_str_slice(res: TextResources, stream: [u8], kind: StrKind, start: u
     emit_raw(stream,kind,start,end,mut bytes,max_out)?
     // Document mode preserves surrounding runs when a CID is truncated.
     // Raw extraction remains strict for callers validating the source.
+    if res.active == 4294967291 { japanese(bytes.view_of(),mut out,max_out)?; return }
     if res.locate && bytes.len()%2 != 0 &&
         (res.active == 4294967293 || (res.active < 4294967292 && res.maps[res.active-1].width == 2)) {
         check_out_budget(out.len(),3,max_out)?
@@ -986,16 +1037,35 @@ priv fn dispatch_text_op(
                 if ops[ops.len() - 2] is .Num(tx) && ops[ops.len() - 1] is .Num(ty) {
                     st.tm_x += tx*st.tm_scale
                     st.tm_y += ty*st.tm_scale
+                    if st.replacement || (st.reversed && f64_abs(ty) < 0.7*st.font_size) {
+                        // A single marked glyph can be composed from pieces
+                        // drawn on several baselines (e.g. Nastaliq).
+                        st.anchor = out.len()
+                        st.positioned = true
+                        return
+                    }
+                    let single = st.positioned && out.len() > st.anchor &&
+                        out.len()-st.anchor <= 4 && tx <= 1.1*st.font_size && f64_abs(ty) <= 0.1
+                    if single {
+                        for j in st.anchor+1..out.len() {
+                            if (out.byte(j) & 192) != 128 { single = false }
+                        }
+                    }
+                    if single { st.singles += 1 } else { st.singles = 0 }
                     if f64_abs(ty) > 0.1 {
                         if st.has_on_line {
                             push_out_byte(mut out, '\n', max_out)?
                             st.has_on_line = false
                         }
                     } else if tx > 0.5 && st.has_on_line && out.len() > 0 {
+                        // Td changes the line origin. When a producer positions
+                        // every glyph, its advance is not an inter-word gap.
+                        let advance = single && (st.singles >= 2 || st.pos.flipped ||
+                            (res.active > 0 && res.active < 4294967291 && res.maps[res.active-1].width == 2))
                         let last = out.byte(out.len() - 1)
                         if tx > 3.0*st.font_size {
                             push_out_byte(mut out,9,max_out)?
-                        } else if last != ' ' && last != '\n' {
+                        } else if !advance && last != ' ' && last != '\n' {
                             push_out_byte(mut out, ' ', max_out)?
                         }
                     }
@@ -1007,6 +1077,7 @@ priv fn dispatch_text_op(
                 st.has_on_line = false
             }
         } else if c1 == 'm' {
+            st.singles = 0
             if ops.len() >= 6 {
                 if ops[ops.len() - 1] is .Num(f) {
                     // A separately painted vowel point can sit just above
@@ -1091,6 +1162,7 @@ priv fn show_form(data: [u8], mut doc: Doc, mut res: TextResources, name: [u8], 
         }
         return
     }
+    if data_len == 0 { return }
     if res.form_depth >= 8 || res.form_count >= 4096 { fail .LimitExceeded { what: "PDF forms" } }
     res.form_depth += 1
     res.form_count += 1

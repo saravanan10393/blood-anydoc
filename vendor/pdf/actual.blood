@@ -1,0 +1,78 @@
+namespace pdf
+
+// A replacement belongs to one marked-content sequence, not to each
+// individual glyph. Bound the property size and honor the outer span.
+priv struct Actual {
+    depth: u64 = 0
+    owner: u64 = 0
+    offset: u64 = 0
+    pending: str = ""
+    value: str = ""
+    key: bool = false
+    reversed: u64 = 0
+}
+
+priv fn actual_string(stream: [u8], kind: StrKind, a: u64, b: u64) -> str fails { Error } {
+    if b-a > 65536 { return "" }
+    let raw = std.bytes.Bytes.new()
+    emit_raw(stream,kind,a,b,mut raw,65536)?
+    let d = raw.view_of()
+    let value = std.bytes.Bytes.new()
+    if d.len() >= 2 && d[0] == 254 && d[1] == 255 {
+        if d.len()%2 != 0 { return "" }
+        let i = 2u64
+        while i < d.len() {
+            let cp = std.bytes.load_u16_be(d,i).to_u32()
+            i += 2
+            if cp >= 55296 && cp < 56320 && i < d.len() {
+                let lo = std.bytes.load_u16_be(d,i).to_u32()
+                if lo >= 56320 && lo <= 57343 {
+                    cp = 65536+1024*(cp-55296)+lo-56320
+                    i += 2
+                }
+            }
+            scalar(mut value,cp)
+        }
+    } else if d.len() >= 3 && d[0] == 239 && d[1] == 187 && d[2] == 191 {
+        value.push_bytes(d[3..])
+    } else {
+        for c in d {
+            if c < 32 && c != 9 && c != 10 && c != 13 { return "" }
+            if c >= 127 && c <= 159 { return "" }
+            scalar(mut value,if c == 160 { 8364 } else { c.to_u32() })
+        }
+    }
+    let result = std.text.from_utf8_lossy(value)
+    if result.contains("�") { return "" }
+    result
+}
+
+priv fn marked_op(op: [u8], mut mark: Actual, mut st: TextState, mut out: std.bytes.Bytes, cap: u64) fails { Error } {
+    if std.bytes.eq(op,"BMC") || std.bytes.eq(op,"BDC") {
+        if mark.depth >= 128 { fail .DepthLimitExceeded }
+        mark.depth += 1
+        if mark.owner == 0 && !mark.pending.is_empty() && std.bytes.eq(op,"BDC") {
+            mark.owner = mark.depth
+            mark.value = mark.pending.clone()
+            mark.offset = out.len()
+        }
+    } else if std.bytes.eq(op,"EMC") && mark.depth > 0 {
+        if mark.owner == mark.depth {
+            mark.owner = 0
+            if out.len() > mark.offset && (!st.in_text || st.start <= mark.offset) {
+                let newline = !st.in_text && out.byte(out.len()-1) == 10
+                check_out_budget(mark.offset,mark.value.len()+if newline { 1 } else { 0 },cap)?
+                out.resize(mark.offset,0)
+                out.push_str(mark.value)
+                if newline { out.push_byte(10) }
+                if st.in_text {
+                    if st.anchor > mark.offset { st.anchor = mark.offset }
+                    st.has_on_line = true
+                }
+            }
+        }
+        if mark.reversed == mark.depth { mark.reversed = 0 }
+        mark.depth -= 1
+    }
+    mark.pending = ""
+}

@@ -1,0 +1,85 @@
+namespace anydoc
+
+// Financial reports often paint the stub column separately. Only attach
+// a label when at least three alternating pairs agree on the numeric grid.
+priv fn numeric_pair(d: [u8], a: u64) -> (u64,u64,u64) {
+    if a >= d.len() { return (a,a,0) }
+    let label = measure_line(d,a)
+    if label.width != 1 || label.b == a || label.b-a > 120 || label.b+1 >= d.len() { return (a,a,0) }
+    let named = false
+    for c in d[a..label.b] {
+        if c >= 128 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { named = true }
+    }
+    if !named { return (a,a,0) }
+    let row = measure_line(d,label.b+1)
+    if row.width < 3 || row.width > 63 || !row.digits { return (a,a,0) }
+    let numbers = 0u64
+    let number = false
+    for c in d[row.a..row.b] {
+        if c == 9 { number = false }
+        if !number && c >= 48 && c <= 57 { numbers += 1; number = true }
+    }
+    if numbers*2 < row.width { return (a,a,0) }
+    (label.b,row.b+1,row.width)
+}
+
+// A numeric leader row has one stub and at least three numeric fields.
+// Retain punctuation within each value. Leave prose with ellipses alone.
+priv fn leader_row(d: [u8], mut out: std.bytes.Bytes) -> bool {
+    if d.len() < 12 || d.len() > 2048 { return false }
+    let at = std.bytes.find(d,0,d.len(),"....")
+    if at == d.len() || at == 0 { return false }
+    let p = at
+    while p < d.len() && d[p] == 46 { p += 1 }
+    let fields = Vec.new<(u64,u64)>()
+    while p < d.len() {
+        while p < d.len() && d[p] == 32 { p += 1 }
+        if p == d.len() { break }
+        let start = p
+        let digit = false
+        while p < d.len() && d[p] != 32 {
+            let c = d[p]
+            if c >= 48 && c <= 57 { digit = true }
+            else if c != 44 && c != 46 && c != 45 && c != 37 { return false }
+            p += 1
+        }
+        if !digit || fields.len() >= 63 { return false }
+        fields.push((start,p))
+    }
+    if fields.len() < 3 { return false }
+    out.push_bytes(d[..at])
+    for field in fields {
+        let (a,b) = field
+        out.push_byte(9)
+        out.push_bytes(d[a..b])
+    }
+    true
+}
+
+priv fn table_bands(d: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let a = 0u64
+    while a < d.len() {
+        let (_,next,width) = numeric_pair(d,a)
+        if width > 0 {
+            let (_,third,w2) = numeric_pair(d,next)
+            let (_,_,w3) = numeric_pair(d,third)
+            if w2 == width && w3 == width {
+                while a < d.len() {
+                    let (sep,end,w) = numeric_pair(d,a)
+                    if w != width { break }
+                    out.push_bytes(d[a..sep])
+                    out.push_byte(9)
+                    out.push_bytes(d[sep+1..std.num.min(end,d.len())])
+                    a = end
+                }
+                continue
+            }
+        }
+        let b = std.bytes.find_byte(d,a,d.len(),10)
+        if !leader_row(d[a..b],mut out) { out.push_bytes(d[a..b]) }
+        if b < d.len() { out.push_byte(10) }
+        a = b+1
+    }
+    out
+}
