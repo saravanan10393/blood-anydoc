@@ -141,16 +141,22 @@ priv fn cleaned(d: [u8], header: str, footer: str) -> str {
 
 @export("document")
 pub fn document(data: [u8], kind: i32, budget: u32, strip: i32, mut dst: [u8]) -> i32 {
+    document_ordered(data,kind,budget,strip,-1,mut dst)
+}
+
+@export("document_ordered")
+pub fn document_ordered(data: [u8], kind: i32, budget: u32, strip: i32, order: i32, mut dst: [u8]) -> i32 {
+    if order < -1 || order > 4 { return -4 }
     if budget < 1 || budget > 8192 { return -4 }
     let k = if kind == 0 { sniff(data) } else { kind }
-    if k < 1 || k > 14 { return -1 }
+    if k < 1 || k > 14 || (k != 10 && order >= 0) { return -1 }
     let names = ["","csv","rtf","docx","pptx","xlsx","odt","odp","ods","epub","pdf","doc","ppt","xls","xlsb"]
     let format = names[k.to_u64()]
     let size = data.len()
     let out = std.bytes.Bytes.new()
     let options = if strip == 1 { budget.to_u64()+8192 } else { budget.to_u64() }
     if k == 10 {
-        read_pdf(data,"",true,1,options,mut out) catch { _ => return -2 }
+        read_pdf(data,"",true,1,order,options,mut out) catch { _ => return -2 }
         out.resize(out.len()-1,0)
     } else {
         let md = std.bytes.Bytes.new()

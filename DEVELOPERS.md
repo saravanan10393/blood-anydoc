@@ -72,10 +72,40 @@ Chunk boundaries follow paragraph breaks, Markdown headings, tables, standalone 
 
 PDF pages also include the following fields.
 
-- `runs` contains local text positions, estimated half-em widths and a first-strong-character direction hint. Dimensions are in unrotated content coordinates. Graphics transforms, font metrics, rotated text and forms can make boxes unsuitable for exact highlighting. Presentation-form Arabic lines are normalized in layout output. Mixed-direction text still requires review.
+- `runs` contains local text positions, estimated half-em widths and a first-strong-character direction hint. Dimensions are in unrotated content coordinates. Graphics transforms, font metrics, rotated text and forms can make boxes unsuitable for exact highlighting. Run strings retain the decoded source for position matching.
 - `alignedTables` holds groups of run indices for three or more equal-width rows sharing horizontal anchors. `ruledCells` records adjacent stroked rectangles and the run indices inside each. These are candidates, not a complete ruled-line detector. `tables` uses the separate whitespace-based table recognizer. `geometryTruncated` warns when a geometry budget is reached.
 - `images` lists offsets and lengths of referenced, directly encoded JPEG streams. Obtain bytes with `bytes.slice(offset,offset+length)`. These are untrusted compressed objects. Inline images, vector figures, masks and other codecs are outside this API.
 - Document-level `metadata` includes decodable PDF title and author strings. Unsupported values may be empty. Glyph confidence does not assess cell assignment, reading order or recognition of formulas.
+
+## Right-to-left text
+
+Use `rtl` for PDFs with a text layer. It describes the **source order**. The returned text is intended for a Unicode-aware viewer. Use `dir="auto"` and CSS `unicode-bidi: plaintext` on plain-text previews. Keep text as text when displaying untrusted content, including directional controls.
+
+```js
+const doc = engine.document(bytes, 'pdf', { rtl: 'auto', maxWords: 160 })
+for (const page of doc.pages) {
+  if (page.rtlOrderUncertain || page.rtlPageInference) console.warn('Review', page.pageNum)
+  console.log(page.markdown)
+}
+// Retry a known visual-order page with an RTL paragraph base.
+const retry = engine.pdfPages(bytes, { targetPages: '2', layout: 'auto', rtl: 'visual-rtl' })
+```
+
+| Option | Behavior |
+| --- | --- |
+| `auto` | Use joining forms, final letters and punctuation. Fall back to evidence from other cells on the same page, then logical order. |
+| `logical` | Expand supported Arabic and Hebrew presentation forms without changing sequence. |
+| `visual-rtl` | Recover an RTL paragraph from glyphs painted left to right, retaining embedded Latin and number spans. |
+| `visual-ltr` | Recover RTL spans within an LTR paragraph painted left to right. |
+| `preserve` | Keep the PDF extractor's decoded sequence and presentation forms. Position-based line joins still apply. |
+
+Explicit `rtl` applies to page text, Markdown, layout tables and chunks. Geometry runs and tagged spans retain the original decoded strings. Without this option, raw extraction and JSON `text` keep source order. Layout Markdown and document chunks use automatic recovery by default. The studio starts in explicit `auto`. The CLI takes `--rtl`, the JS generator, batch and worker accept `rtl`, and Python supports `engine.document(data, rtl='auto')` and `engine.markdown(data, rtl='visual-rtl')`.
+
+On PDF JSON pages, `rtlReordered` indicates visual recovery ran, `rtlPageInference` indicates use of page evidence, and `rtlOrderUncertain` flags ambiguous cells with no decisive evidence, explicit directional controls, or a long cell that exceeded the reordering limit. These optional fields are emitted only when true. Inspect both inference and uncertainty. Neither glyph confidence nor a missing warning proves correct order.
+
+The zero-import Blood module uses Unicode 15.1 bidirectional classes, marks, mirrors and selective presentation-form decompositions. Regenerate with `python3 tools/rtl_data.py /path/to/ucd` using an extracted Unicode 15.1 UCD. See [Unicode terms](UNICODE-LICENSE.txt). Each line and tab-separated cell is independent. Cells over 65,536 UTF-8 bytes and cells with explicit bidi controls retain their sequence. The inverse heuristic cannot reconstruct arbitrary visual permutations, missing glyph mappings, vertical writing or ambiguous paragraph bases. It does not implement a full Unicode display engine. See [evaluation](evaluation/RTL.md).
+
+Native Office and CSV readers keep logical Unicode text. RTF supports Unicode escapes, directional marks and declared Windows-1255 and Windows-1256 encodings. Font-specific legacy encodings can still need a mapping. No OCR runs.
 
 ## Batch and language adapters
 

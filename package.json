@@ -28,6 +28,7 @@
     "docs/anydoc.wasm",
     "cli.mjs",
     "vendor/LICENSE",
+    "UNICODE-LICENSE.txt",
     "DEVELOPERS.md",
     "LICENSE"
   ],

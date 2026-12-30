@@ -77,7 +77,7 @@ priv fn convert_into(data: [u8], k: i32, mut out: std.bytes.Bytes) -> bool {
         else if (k >= 3 && k <= 9) || k == 15 { office(data,k,mut out)? }
         else if k >= 11 && k <= 13 { legacy(data,k,mut out) }
         else if k == 14 { binary_book(data,mut out)? }
-        else if k == 10 || (k >= 16 && k <= 18) { read_pdf(data,"",false,if k == 10 { 0 } else { k-15 },0,mut out)?; out.len() > 0 }
+        else if k == 10 || (k >= 16 && k <= 18) { read_pdf(data,"",false,if k == 10 { 0 } else { k-15 },-1,0,mut out)?; out.len() > 0 }
         else { false }
     } catch { _ => false }
 }

@@ -1009,7 +1009,17 @@ priv fn dispatch_text_op(
         } else if c1 == 'm' {
             if ops.len() >= 6 {
                 if ops[ops.len() - 1] is .Num(f) {
-                    if st.has_tm && f64_abs(f - st.tm_y) > 0.5 && st.has_on_line {
+                    // A separately painted vowel point can sit just above
+                    // or below its base at virtually the same x coordinate.
+                    let overprint = false
+                    if out.len() == st.anchor+2 && st.has_tm && f64_abs(f-st.tm_y) < 0.6*st.font_size &&
+                       ops[ops.len()-2] is .Num(x) && f64_abs(x-st.tm_x) < 0.25*st.font_size {
+                        let lead = out.byte(st.anchor)
+                        let trail = out.byte(st.anchor+1)
+                        overprint = (lead == 217 && trail >= 139 && trail <= 159) ||
+                                    (lead == 214 && trail >= 176 && trail <= 189)
+                    }
+                    if !overprint && st.has_tm && f64_abs(f - st.tm_y) > 0.5 && st.has_on_line {
                         push_out_byte(mut out, '\n', max_out)?
                         st.has_on_line = false
                     }

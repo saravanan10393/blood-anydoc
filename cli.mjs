@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs'
 import { initSync } from './index.mjs'
 const [path,...args] = process.argv.slice(2)
 if (!path || path==='--help') {
-  console.log('Usage: node cli.mjs <path or -> [format] [--document] [--words 256] [--strip-headers] [--json] [--layout auto|tables|columns|raw] [--notes] [--pages 1,3-5]\nUse csv for CSV or TSV input. JSON and page selection are PDF-only.')
+  console.log('Usage: node cli.mjs <path or -> [format] [--document] [--words 256] [--strip-headers] [--json] [--layout auto|tables|columns|raw] [--rtl auto|preserve|logical|visual-rtl|visual-ltr] [--notes] [--pages 1,3-5]\nUse csv for CSV or TSV input. JSON and page selection are PDF-only.')
   process.exitCode = path ? 0 : 2
 } else {
   try {
-    let format, targetPages, json=false, layout="raw", includeNotes=false, structured=false, maxWords=256, stripHeaders=false
+    let format, rtl, targetPages, json=false, layout="raw", includeNotes=false, structured=false, maxWords=256, stripHeaders=false
     while (args.length) {
       const arg = args.shift()
       if (arg==='--json') json=true
@@ -14,6 +14,10 @@ if (!path || path==='--help') {
       else if(arg==='--words') { maxWords=Number(args.shift()); structured=true }
       else if(arg==='--strip-headers') { stripHeaders=true; structured=true }
       else if (arg==='--notes') includeNotes=true
+      else if (arg==='--rtl') {
+        rtl=args.shift()
+        if(!rtl) throw Error('Expected PDF source order')
+      }
       else if (arg==='--layout') {
         layout=args.shift()
         if(!layout) throw Error('Expected layout mode')
@@ -30,12 +34,12 @@ if (!path || path==='--help') {
     const data = readFileSync(path === '-' ? 0 : path)
     if(structured){
       if(json || includeNotes || layout!=='raw') throw Error('Conflicting document options')
-      console.log(JSON.stringify(engine.document(data,hint,{maxWords,stripHeaders})))
+      console.log(JSON.stringify(engine.document(data,hint,{maxWords,stripHeaders,rtl})))
     } else if (json) {
       if(includeNotes) throw Error("Notes require PPTX Markdown")
       if ((hint ?? engine.formatFromBytes(data)) !== 'pdf') throw Error('JSON output requires PDF input')
-      console.log(JSON.stringify(engine.pdfPages(data,{targetPages,layout}),null,2))
-    } else process.stdout.write(engine.toMarkdownBytes(data,hint,{includeNotes,layout}))
+      console.log(JSON.stringify(engine.pdfPages(data,{targetPages,layout,rtl}),null,2))
+    } else process.stdout.write(engine.toMarkdownBytes(data,hint,{includeNotes,layout,rtl}))
   } catch (e) {
     console.error('blood-anydoc: '+e.message)
     process.exitCode = 1

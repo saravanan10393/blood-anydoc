@@ -16,6 +16,16 @@ Use [document and batch APIs](DEVELOPERS.md#structured-documents) to build a sea
 node cli.mjs tests/pdf/text.pdf --document --words 128
 ```
 
+## Right-to-left text
+
+Extract logical Arabic, Hebrew, Persian and Urdu text from PDF text layers. Use **Auto RTL** in the [studio](https://saravanan10393.github.io/blood-anydoc/), or run the following command.
+
+```sh
+node cli.mjs input.pdf --document --rtl auto
+```
+
+Inspect `rtlOrderUncertain` and `rtlPageInference` before indexing. For a known visual-order PDF, specify `--rtl visual-rtl` or `--rtl visual-ltr` according to the paragraph direction. [Source-order options](DEVELOPERS.md#right-to-left-text) · [RTL benchmark and limitations](evaluation/RTL.md)
+
 ## PDF pages and reading accuracy
 
 Get the text, page number, dimensions and text availability for individual pages. In the [studio](https://saravanan10393.github.io/blood-anydoc/) try **Mixed PDF → Page JSON**. In a checkout run either command below.

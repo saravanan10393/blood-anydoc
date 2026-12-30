@@ -4,15 +4,6 @@ priv fn distance(a: f64, b: f64) -> f64 {
     if a > b { a-b } else { b-a }
 }
 
-priv fn direction(text: str) -> str {
-    let d = std.bytes.of_str(text)
-    for i in 0..d.len() {
-        if d[i] >= 214 && d[i] <= 219 { return "rtl" }
-        if (d[i] >= 'A' && d[i] <= 'Z') || (d[i] >= 'a' && d[i] <= 'z') { return "ltr" }
-    }
-    "neutral"
-}
-
 // Ruled cells retain their original boxes. Match each run's origin rather
 // than its approximate width. Overlapping boxes can share a run.
 priv fn lattice(page: pdf.SpatialPage, mut out: std.bytes.Bytes) fails { pdf.Error } {

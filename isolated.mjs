@@ -2,7 +2,7 @@
 import {Worker} from 'node:worker_threads'
 
 export function convertIsolated(data,{timeoutMs=30000,signal,format,json=false,
-  layout='raw',targetPages='',includeNotes=false,structured=false,maxWords=256,stripHeaders=false}={}) {
+  layout='raw',rtl,targetPages='',includeNotes=false,structured=false,maxWords=256,stripHeaders=false}={}) {
   return new Promise((resolve,reject)=>{
     if(!(data instanceof Uint8Array) || !data.length || data.length>32*1024*1024)
       throw RangeError('Expected 1 byte to 32 MiB')
@@ -14,7 +14,7 @@ export function convertIsolated(data,{timeoutMs=30000,signal,format,json=false,
     if(!json && targetPages) throw TypeError('targetPages requires JSON')
     const bytes=Uint8Array.from(data)
     const worker=new Worker(new URL('./isolated-worker.mjs',import.meta.url),{
-      workerData:{bytes,format,json,layout,targetPages,includeNotes,structured,maxWords,stripHeaders},
+      workerData:{bytes,format,json,layout,rtl,targetPages,includeNotes,structured,maxWords,stripHeaders},
       transferList:[bytes.buffer],execArgv:[],
       resourceLimits:{maxOldGenerationSizeMb:384}
     })

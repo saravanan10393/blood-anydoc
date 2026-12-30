@@ -7,6 +7,7 @@ from wasmtime import Store, Module, Instance
 
 FORMATS = (None, 'csv', 'rtf', 'docx', 'pptx', 'xlsx', 'odt', 'odp', 'ods',
            'epub', 'pdf', 'doc', 'ppt', 'xls', 'xlsb')
+ORDERS = ('auto', 'preserve', 'logical', 'visual-rtl', 'visual-ltr')
 MAX = 64 * 1024**2
 
 
@@ -44,10 +45,17 @@ class Engine:
                         return self.memory.read(self.store, output, output+n).decode('utf8')
                     size = n
 
-    def markdown(self, data, format=None):
+    def markdown(self, data, format=None, *, rtl=None):
+        if rtl is not None:
+            if format not in (None, 'pdf'):
+                raise ValueError('rtl requires PDF')
+            return self._run('pdf_ordered', data, 0, 0, 0, ORDERS.index(rtl), 1)
         return self._run('convert', data, FORMATS.index(format))
 
-    def document(self, data, format=None, *, max_words=256, strip_headers=False):
+    def document(self, data, format=None, *, max_words=256, strip_headers=False, rtl=None):
         if type(max_words) is not int or not 1 <= max_words <= 8192:
             raise ValueError('Expected 1–8192 words')
+        if rtl is not None:
+            return json.loads(self._run('document_ordered', data, FORMATS.index(format),
+                                        max_words, int(strip_headers), ORDERS.index(rtl)))
         return json.loads(self._run('document', data, FORMATS.index(format), max_words, int(strip_headers)))

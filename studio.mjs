@@ -37,6 +37,7 @@ async function run(file, sample, button, json=false, reuse=false) {
   if (!reuse) {
     el('pdfTools').hidden = true
     el('range').value = ''
+    el('rtl').value = 'auto'
   }
   el('format').textContent = json ? 'Page JSON' : 'Markdown'
   el('mode').textContent = json ? 'Markdown' : 'Page JSON'
@@ -67,14 +68,14 @@ async function run(file, sample, button, json=false, reuse=false) {
       save.hidden = false
     }
     timer=setTimeout(()=>{ if(sequence===id) error('Conversion timed out after 30 seconds.') },30000)
-    worker.postMessage({file,json,layout:el('layout').value,targetPages:el('range').value.trim()})
+    worker.postMessage({file,json,rtl:el('rtl').value,layout:el('layout').value,targetPages:el('range').value.trim()})
   } catch(e) { if (sequence===id) error(e.message) }
 }
 el('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(result); el('copy').textContent='Copied' }
   catch { el('copy').textContent='Copy unavailable' }
 }
-el('layout').onchange = () => run(current.file,null,current.button,current.json,true)
+el('rtl').onchange = el('layout').onchange = () => run(current.file,null,current.button,current.json,true)
 el('mode').onclick = () => run(current.file,null,current.button,!current.json,true)
 el('pdfTools').onsubmit = event => {
   event.preventDefault()

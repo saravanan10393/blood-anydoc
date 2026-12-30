@@ -7,6 +7,18 @@ priv fn glyph_value(name: str) -> str {
         let c = name.byte(0)
         if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') { return name.clone() }
     }
+    // Adobe production names on subset fonts without a ToUnicode map.
+    let d = std.bytes.of_str(name)
+    let end = std.bytes.find_byte(d,0,d.len(),'.')
+    if end >= 7 && std.bytes.eq(d[..3],"uni") && (end-3)%4 == 0 {
+        return utf16_value(d[3..end],0) catch { _ => "�" }
+    }
+    if end >= 5 && end <= 7 && d[0] == 'u' {
+        let cp = hex_word(d[1..end]) catch { _ => return "�" }
+        let out = std.bytes.Bytes.new()
+        scalar(mut out,cp)
+        return std.text.from_utf8_lossy(out)
+    }
     match name {
         "T_h" => "Th", "eacute" => "é", "Eacute" => "É", "egrave" => "è",
         "agrave" => "à", "aacute" => "á", "iacute" => "í", "oacute" => "ó",

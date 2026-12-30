@@ -9,6 +9,7 @@ priv struct Baseline {
     size: f64 = 0.0
     scale: f64 = 1.0
     valid: bool = false
+    flipped: bool = false
 }
 
 // Drawing a rule, underline or strike between text runs often uses
@@ -60,11 +61,12 @@ priv fn mark_position(mut st: TextState, op: u8, operands: [ContentOp], length: 
         if n < 6 { st.multiple = true; return }
         let .Num(scale) = operands[n-6] else { st.multiple = true; return }
         let .Num(h) = operands[n-3] else { st.multiple = true; return }
-        if scale <= 0.0 || h <= 0.0 { st.multiple = true; return }
+        if scale <= 0.0 || h == 0.0 { st.multiple = true; return }
         for j in 1u64..3 {
             let .Num(v) = operands[n-6+j] else { st.multiple = true; return }
             if v != 0.0 { st.multiple = true; return }
         }
+        st.pos.flipped = h < 0.0
         st.pos.scale = scale
         st.pos.x = x
         st.pos.y = y
@@ -82,7 +84,26 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
     let end = out.len()
     st.end_op = end_op
     st.previous.valid = false
-    if !pos.valid || st.multiple || a >= end || !st.has_on_line { return }
+    if !pos.valid || a >= end || !st.has_on_line { return }
+    // Top-down producers split one visual line at every font/script change.
+    // Only remove the line break at an explicit nonbreaking space and a
+    // contiguous baseline, never infer a word boundary from width alone.
+    if pos.flipped {
+        if !st.has_tm { return }
+        st.previous = pos
+        st.previous.x = st.tm_x
+        st.previous.y = st.tm_y
+        if !prev.valid || !prev.flipped || a < 3 || out.byte(a-1) != 10 ||
+           f64_abs(pos.y-prev.y) > 0.5 || pos.x <= prev.x || pos.x-prev.x > 1.5*st.font_size { return }
+        if (out.byte(a-3) == 194 && out.byte(a-2) == 160) ||
+            (end-a >= 2 && out.byte(a) == 194 && out.byte(a+1) == 160) {
+            let buf = out.slice_mut(a-1,end)
+            for j in 1..buf.len() { buf[j-1] = buf[j] }
+            out.resize(end-1,0)
+        }
+        return
+    }
+    if st.multiple { return }
     let chars = 0u64
     for i in a..end {
         let c = out.byte(i)
@@ -92,17 +113,25 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
     let prev_chars = st.previous_chars
     st.previous_chars = chars
     st.previous = pos
-    if !prev.valid || a < 2 || out.byte(a-1) != 10 || pos.x <= prev.x ||
+    if !prev.valid || prev.flipped || a < 2 || out.byte(a-1) != 10 || pos.x == prev.x ||
        f64_abs(pos.y-prev.y) > 0.5 { return }
     let left = out.byte(a-2)
     let right = out.byte(a)
     // Keep existing spaces and attached punctuation. Large gaps keep a
     // delimiter between table cells, rather than fusing adjacent values.
     let size = if prev.size > 0.0 { prev.size*prev.scale } else { 12.0 }
-    let gap = pos.x-prev.x-size*prev_chars.to_f64()*0.5
+    // Separate Tj objects may paint single letters right-to-left on one
+    // baseline. Keep their logical stream order and avoid invented spaces.
+    let backwards = pos.x < prev.x
+    let rtl = (right >= 214 && right <= 223) ||
+        (right == 239 && end-a >= 3 && out.byte(a+1) >= 172 && out.byte(a+1) <= 187)
+    if backwards && !rtl { return }
+    let gap = if backwards { prev.x-pos.x-size*chars.to_f64()*0.5 }
+        else { pos.x-prev.x-size*prev_chars.to_f64()*0.5 }
+    let tight = rtl && chars == 1 && prev_chars == 1 && gap <= size*0.35
     let punct = right == ',' || right == '.' || right == ';' || right == ':' ||
                 right == ')' || right == '!' || right == '?' || left == '(' || left == '-'
-    if gap > size*2.0 || (left > 32 && right > 32 && !punct) {
+    if gap > size*2.0 || (left > 32 && right > 32 && !punct && !tight) {
         let sep = out.slice_mut(a-1,a)
         sep[0] = if gap > size*2.0 { 9u8 } else { 32u8 }
     } else {

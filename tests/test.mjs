@@ -47,3 +47,13 @@ for(const file of ['xls/sheet.xls','xlsb/handmade-sheet.xlsb','xlsx/sheet.xlsx']
   assert.equal(detect(data),file.split('/')[0])
 }
 console.log('Mixed PDF recovery and distinct Excel container detection passed.')
+
+// RTF declared encodings, Unicode fallback bytes and logical Office-style text.
+for (const [body,expected] of [
+  [String.raw`\ansicpg1255\rtlpar \'f9\'ec\'e5\'ed`,'שלום'],
+  [String.raw`\ansicpg1256\rtlch \'e3\'d1\'cd\'c8\'c7`,'مرحبا'],
+  [String.raw`\ansicpg1256\uc1\u1605\'e3\u1585?\u1581?\u1576?\u1575?`,'مرحبا'],
+  [String.raw`\rtlmark Test\ltrmark`,'\u200fTest\u200e']
+]) assert.equal(convert(Buffer.from('{\\rtf1\\ansi'+body+'}'),'rtf').trim(),expected)
+const logical='שלום,مرحبا,فارسی,اردو\n123,٤٥٦,۷۸۹,ABC'
+for(const value of logical.split(/[,\n]/)) assert.ok(convert(Buffer.from(logical),'csv').includes(value))

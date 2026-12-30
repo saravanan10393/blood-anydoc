@@ -8,3 +8,5 @@ assert d['totalPages']==2 and d['format']=='pdf'
 assert all(c['words'] <= 2 for c in d['pages'][0]['chunks'])
 assert e.document(b'a,b\n1,2','csv')['pages'][0]['chunks'][0]['type']=='table'
 print('Python Wasm adapter passed')
+assert e.markdown(b,rtl='auto') == e.markdown(b)
+assert e.document(b,rtl='visual-rtl')['pages'][0]['text'] == d['pages'][0]['text']

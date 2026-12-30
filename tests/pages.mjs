@@ -165,3 +165,75 @@ const arabic=sample('BT /F1 12 Tf 30 700 Td <0102030405> Tj ET',
   [(()=>{const s='5 beginbfchar <01> <FE8E> <02> <FE92> <03> <FEA3> <04> <FEAE> <05> <FEE3> endbfchar';return '<< /Length '+s.length+' >>\nstream\n'+s+'\nendstream'})()])
 assert.equal(api.document(arabic).pages[0].markdown,'مرحبا')
 console.log('Document chunks, stable IDs, positioned runs, Arabic and table geometry passed.')
+
+// One ToUnicode mapping per Unicode scalar, including astral characters.
+function unicodePage(text, step=0){
+  const points=[...text]
+  const hex=n=>n.toString(16).padStart(4,'0')
+  const codes=points.map((_,i)=>hex(i+1))
+  const cmap=points.length+' beginbfchar '+points.map((c,i)=>
+    '<'+codes[i]+'> <'+Buffer.from(c,'utf16le').swap16().toString('hex')+'>').join(' ')+' endbfchar'
+  const content=step ? codes.map((c,i)=>'BT /F1 12 Tf 1 0 0 1 '+(200+i*step)+' 700 Tm <'+c+'> Tj ET').join('\n')
+    : 'BT /F1 12 Tf 30 700 Td <'+codes.join('')+'> Tj ET'
+  return sample(content,'<< /Type /Font /BaseFont /Test /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>',
+    ['<< /Length '+cmap.length+' >>\nstream\n'+cmap+'\nendstream'])
+}
+for(const [paint,expected,rtl='auto'] of [
+  ['123 ﻢﻟﺎﻌﻟﺎﺑ ﺎﺒﺣﺮﻣ','مرحبا بالعالم 123'],
+  ['ﺎﺒًﺣَﺮْﻣَ','مَرْحَبًا'],
+  ['םלוע םולש','שלום עולם'],
+  ['םוֹלשָׁ','שָׁלוֹם'],
+  ['ﺎﯿﻧﺩ ﻡﻼﺳ','سلام دنیا'],
+  ['ﯽﺌﻧ PDF ﻞﺋﺎﻓ','فائل PDF نئی'],
+  ['2026 (ABC-123) ﺓﺭﻮﺗﺎﻔﻟﺍ','الفاتورة (ABC-123) 2026'],
+  ['؟ﺖﻧﺍ ﻦﻳﺍ ﻦﻣ','من اين انت؟'],
+  ['123.45 םולש\tﺎﺒﺣﺮﻣ','שלום 123.45\tمرحبا'],
+  ['Item: 12345 הקידב / END','Item: בדיקה 12345 / END','visual-ltr'],
+  ['Item: תירבע / END','Item: עברית / END','visual-ltr'],
+  ['تخس‌مین','نیم‌سخت','visual-rtl'],
+  ['👩‍💻 םולש','שלום 👩‍💻'],
+  ['ﻣﺮﺣﺒﺎ ﷲ','مرحبا الله','logical'],
+  ['ﻼ','لا','logical'],
+  ['שׁ','שׁ','logical'],
+  ['ﺎﺒﺣﺮﻣ','ﺎﺒﺣﺮﻣ','preserve']
+]){
+  const bytes=unicodePage(paint)
+  assert.equal(pdfPages(bytes).pages[0].text,paint)
+  assert.equal(pdfPages(bytes,{rtl}).pages[0].text,expected)
+  assert.equal(toMarkdownBytes(bytes,'pdf',{rtl}).trim(),expected)
+  assert.equal([...api.pages(bytes,{rtl})][0].text,expected)
+}
+for(const text of ['مرحبا بالعالم 2026','שלום עולם','فارسی می‌روم','اردو زبان','ܫܠܡܐ','ދިވެހި','𞤀𞤣𞤤𞤢𞤥','123 ﻣﺮﺣﺒﺎ']){
+  const page=api.document(unicodePage(text),undefined,{rtl:'auto'}).pages[0]
+  assert.equal(page.runs[0].direction,'rtl')
+  assert.equal(page.text,text.normalize('NFKC'))
+  assert.equal(page.markdown,page.text)
+  assert.equal(page.chunks[0].text,page.text)
+}
+for(const text of ['Title שלום','中文 שלום','שלום ⁦USD 42⁩','حساب ١٢٣','abc (123) 2026']){
+  assert.equal(pdfPages(unicodePage(text),{rtl:'auto'}).pages[0].text,text)
+}
+assert.equal(api.document(unicodePage('١٢٣')).pages[0].runs[0].direction,'neutral')
+assert.equal(pdfPages(unicodePage('שלום',-6)).pages[0].text,'שלום')
+assert.equal(pdfPages(unicodePage('םולש',6),{rtl:'auto'}).pages[0].text,'שלום')
+assert.throws(()=>pdfPages(arabic,{rtl:'unknown'}),RangeError)
+assert.throws(()=>toMarkdownBytes(Buffer.from('a,b'),'csv',{rtl:'auto'}))
+const glyphs=diffFont.replace('65 /T_h 67 /unknown','65 /uni05E9 /u05DC /uni05D5.alt /uni05DD')
+assert.equal(pdfPages(sample('BT /F1 12 Tf 30 700 Td <41424344> Tj ET',glyphs)).pages[0].text,'שלום')
+console.log('RTL logical text, visual recovery, script direction, marks, ligatures, positioned glyphs and mixed numbers passed.')
+const ambiguous=unicodePage('تایبدا')
+assert.equal(pdfPages(ambiguous,{rtl:'auto'}).pages[0].rtlOrderUncertain,true)
+assert.equal(pdfPages(ambiguous,{rtl:'visual-rtl'}).pages[0].text,'ادبیات')
+const inferred=pdfPages(unicodePage('؟فیك\nباتك'),{rtl:'auto'}).pages[0]
+assert.equal(inferred.rtlPageInference,true)
+assert.equal(inferred.rtlReordered,true)
+assert.equal(inferred.text,'كیف؟\nكتاب')
+assert.equal(pdfPages(unicodePage('שּׂ'),{rtl:'logical'}).pages[0].text,'שּׂ')
+const topDown = sample([
+  'BT /F1 12 Tf 1 0 0 -1 50 97 Tm <01> Tj 1 0 0 -1 50 100 Tm <0203040506> Tj ET',
+  'BT /F1 12 Tf 1 0 0 -1 30 130 Tm <0708> Tj ET',
+  'BT /F1 12 Tf 1 0 0 -1 41 130 Tm <09> Tj ET',
+  'BT /F1 12 Tf 1 0 0 -1 47 130 Tm <080203040506> Tj ET'
+].join('\n'),'<< /Type /Font /Subtype /TrueType /BaseFont /Demo /ToUnicode 6 0 R >>',
+  [(()=>{const s='9 beginbfchar <01> <064B> <02> <FE8E> <03> <FE92> <04> <FEA3> <05> <FEAE> <06> <FEE3> <07> <FEA9> <08> <00A0> <09> <0034> endbfchar';return '<< /Length '+s.length+' >>\nstream\n'+s+'\nendstream'})()])
+assert.equal(pdfPages(topDown,{rtl:'auto'}).pages[0].text,'مرحباً\nمرحبا 4 د')

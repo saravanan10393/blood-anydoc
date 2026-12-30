@@ -5,6 +5,7 @@ priv struct Group {
     bold: bool = false
     italic: bool = false
     skip: u64 = 1
+    encoding: u64 = 1252
 }
 
 priv fn hex_digit(c: u8) -> u32 {
@@ -17,6 +18,35 @@ priv fn hex_digit(c: u8) -> u32 {
 priv fn western(c: u32) -> u32 {
     let map: [u32; 32] = [8364,65533,8218,402,8222,8230,8224,8225,710,8240,352,8249,338,65533,381,65533,65533,8216,8217,8220,8221,8226,8211,8212,732,8482,353,8250,339,65533,382,376]
     if c >= 128 && c < 160 { map[c.to_u64()-128] } else { c }
+}
+
+priv const CP1255: [u32;128] = [
+    8364,65533,8218,402,8222,8230,8224,8225,710,8240,65533,8249,65533,65533,65533,65533,
+    65533,8216,8217,8220,8221,8226,8211,8212,732,8482,65533,8250,65533,65533,65533,65533,
+    160,161,162,163,8362,165,166,167,168,169,215,171,172,173,174,175,
+    176,177,178,179,180,181,182,183,184,185,247,187,188,189,190,191,
+    1456,1457,1458,1459,1460,1461,1462,1463,1464,1465,65533,1467,1468,1469,1470,1471,
+    1472,1473,1474,1475,1520,1521,1522,1523,1524,65533,65533,65533,65533,65533,65533,65533,
+    1488,1489,1490,1491,1492,1493,1494,1495,1496,1497,1498,1499,1500,1501,1502,1503,
+    1504,1505,1506,1507,1508,1509,1510,1511,1512,1513,1514,65533,65533,8206,8207,65533
+]
+priv const CP1256: [u32;128] = [
+    8364,1662,8218,402,8222,8230,8224,8225,710,8240,1657,8249,338,1670,1688,1672,
+    1711,8216,8217,8220,8221,8226,8211,8212,1705,8482,1681,8250,339,8204,8205,1722,
+    160,1548,162,163,164,165,166,167,168,169,1726,171,172,173,174,175,
+    176,177,178,179,180,181,182,183,184,185,1563,187,188,189,190,1567,
+    1729,1569,1570,1571,1572,1573,1574,1575,1576,1577,1578,1579,1580,1581,1582,1583,
+    1584,1585,1586,1587,1588,1589,1590,215,1591,1592,1593,1594,1600,1601,1602,1603,
+    224,1604,226,1605,1606,1607,1608,231,232,233,234,235,1609,1610,238,239,
+    1611,1612,1613,1614,244,1615,1616,247,1617,249,1618,251,252,8206,8207,1746
+]
+
+priv fn rtf_char(cp: u32, encoding: u64) -> u32 {
+    if cp < 128 { return cp }
+    if cp > 255 { return 65533 }
+    if encoding == 1255 { return CP1255[cp.to_u64()-128] }
+    if encoding == 1256 { return CP1256[cp.to_u64()-128] }
+    western(cp)
 }
 
 priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
@@ -45,7 +75,8 @@ priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
             continue
         }
         if c == 13 || c == 10 { continue }
-        let cp = western(c.to_u32())
+        let cp = rtf_char(c.to_u32(),state.encoding)
+        let unicode_escape = false
         if c == '\\' {
             if i >= data.len() { break }
             let start = i
@@ -55,7 +86,7 @@ priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
                 i += 1
                 if sym == '*' { state.hide = true; continue }
                 if sym == 39 && i+2 <= data.len() {
-                    cp = western(hex_digit(data[i])*16+hex_digit(data[i+1]))
+                    cp = rtf_char(hex_digit(data[i])*16+hex_digit(data[i+1]),state.encoding)
                     i += 2
                 } else if sym == '~' { cp = 32 }
                 else if sym == '-' { continue }
@@ -96,20 +127,26 @@ priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
                 if word == "plain" { state.bold = false; state.italic = false; continue }
                 if word == "b" { state.bold = on; continue }
                 if word == "i" { state.italic = on; continue }
+                if word == "ansicpg" { state.encoding = n; continue }
                 if word == "uc" { state.skip = n; continue }
                 if word == "u" {
                     cp = if neg { (65536-n%65536).to_u32() } else { (n%65536).to_u32() }
                     skip = state.skip
+                    unicode_escape = true
                 } else if word == "tab" || word == "cell" { cp = 32 }
                 else if word == "line" { cp = 10 }
                 else if word == "emdash" { cp = 8212 }
                 else if word == "endash" { cp = 8211 }
+                else if word == "rtlmark" { cp = 8207 }
+                else if word == "ltrmark" { cp = 8206 }
+                else if word == "zwj" { cp = 8205 }
+                else if word == "zwnj" { cp = 8204 }
                 else if word == "bullet" { cp = 8226 }
                 else { continue }
             }
         }
         if state.hide { continue }
-        if skip > 0 && cp < 256 && c != '\\' { skip -= 1; continue }
+        if skip > 0 && !unicode_escape { skip -= 1; continue }
         if state.bold != bold { line.push_str("**"); bold = state.bold }
         if state.italic != italic { line.push_str("*"); italic = state.italic }
         scalar(mut line,cp)

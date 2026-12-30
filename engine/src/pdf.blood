@@ -2,7 +2,7 @@ namespace anydoc
 
 // Keep page identity through selection and decoding. One extraction pass
 // preserves the cumulative PDF stream and resource limits across pages.
-priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, options: u64, mut out: std.bytes.Bytes) fails { pdf.Error } {
+priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, order: i32, options: u64, mut out: std.bytes.Bytes) fails { pdf.Error } {
     let doc = pdf.parse_doc(data)?
     let all = pdf.collect_pages(data,mut doc)?
     let ids = Vec.new<u64>()
@@ -50,8 +50,10 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, options: u64, mut
     let start = 0u64
     for i in 0..ends.len() {
         let index = ids[i]+1
-        let page = std.text.from_utf8_lossy(raw.view_of()[start..ends[i]]).trim()
+        let source = std.text.from_utf8_lossy(raw.view_of()[start..ends[i]]).trim()
         start = ends[i]+1
+        let report = OrderReport {}
+        let page = if order < 0 { source.clone() } else { logical_pdf(source,order,mut report)? }
         chunks.page = index
         if json {
             let (width,height) = pdf.page_size(data,mut doc,pages[i])?
@@ -61,7 +63,17 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, options: u64, mut
                 fail pdf.Error.LimitExceeded { what: "PDF JSON length" }
             }
             std.json.push_str(mut out,page)
-            if mode != 0 { render_page(visual_arabic(cleaned(page,header,footer)),mode,true,mut chunks,mut out)? }
+            if mode != 0 {
+                if order >= 0 && header.is_empty() && footer.is_empty() {
+                    render_page(page,mode,true,mut chunks,mut out)?
+                } else {
+                    let logical = logical_pdf(cleaned(source,header,footer),if order < 0 { 0 } else { order },mut report)?
+                    render_page(logical,mode,true,mut chunks,mut out)?
+                }
+            }
+            if report.ambiguous { out.push_str(",\"rtlOrderUncertain\":true") }
+            if report.inferred { out.push_str(",\"rtlPageInference\":true") }
+            if report.reordered { out.push_str(",\"rtlReordered\":true") }
             if options > 0 { geometry(spatial[i],mut out)? }
             if page.is_empty() { out.push_str(",\"hasText\":false}") }
             else { out.push_str(",\"hasText\":true}") }
@@ -70,7 +82,7 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, options: u64, mut
         } else {
             recovered = true
             if mode == 0 { paragraph(mut out,page,0,false) }
-            else { render_page(visual_arabic(page),mode,false,mut chunks,mut out)? }
+            else { render_page(if order < 0 { logical_pdf(page,0,mut report)? } else { page.clone() },mode,false,mut chunks,mut out)? }
         }
     }
     if json {
@@ -98,20 +110,20 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, options: u64, mut
 
 @export("pdf_pages")
 pub fn pdf_pages(data: [u8], selection: [u8], mut dst: [u8]) -> i32 {
-    page_result(data,selection,0,mut dst)
+    page_result(data,selection,0,-1,mut dst)
 }
 
 @export("pdf_layout")
 pub fn pdf_layout(data: [u8], selection: [u8], mode: i32, mut dst: [u8]) -> i32 {
     if mode < 1 || mode > 3 { return -2 }
-    page_result(data,selection,mode,mut dst)
+    page_result(data,selection,mode,-1,mut dst)
 }
 
-priv fn page_result(data: [u8], selection: [u8], mode: i32, mut dst: [u8]) -> i32 {
+priv fn page_result(data: [u8], selection: [u8], mode: i32, order: i32, mut dst: [u8]) -> i32 {
     if selection.len() > 4096 { return -3 }
     let spec = std.text.from_utf8_lossy(selection)
     let out = std.bytes.Bytes.new()
-    read_pdf(data,spec,true,mode,0,mut out) catch {
+    read_pdf(data,spec,true,mode,order,0,mut out) catch {
         pdf.Error.InvalidPageRange { .. } => return -3,
         err => {
             if mode == 0 { return -2 }
@@ -122,6 +134,18 @@ priv fn page_result(data: [u8], selection: [u8], mode: i32, mut dst: [u8]) -> i3
         }
     }
     if out.len() > 67108864 { return -2 }
+    if out.len() <= dst.len() { let _ = std.slice.copy_bytes(mut dst,out) }
+    out.len().to_i32()
+}
+
+// Preserve existing ABI entry points for clients requesting source text.
+@export("pdf_ordered")
+pub fn pdf_ordered(data: [u8], selection: [u8], mode: i32, order: i32, markdown: i32, mut dst: [u8]) -> i32 {
+    if mode < 0 || mode > 3 || order < 0 || order > 4 { return -2 }
+    if markdown == 0 { return page_result(data,selection,mode,order,mut dst) }
+    let out = std.bytes.Bytes.new()
+    read_pdf(data,"",false,mode,order,0,mut out) catch { _ => return -2 }
+    if out.len() == 0 || out.len() > 67108864 { return -2 }
     if out.len() <= dst.len() { let _ = std.slice.copy_bytes(mut dst,out) }
     out.len().to_i32()
 }

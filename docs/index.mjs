@@ -5,6 +5,11 @@ function layoutId(layout){
   if(id<0) throw RangeError('Expected raw, auto, columns or tables')
   return id
 }
+function orderId(rtl){
+  const id=['auto','preserve','logical','visual-rtl','visual-ltr'].indexOf(rtl)
+  if(id<0) throw RangeError('Expected auto, preserve, logical, visual-rtl or visual-ltr')
+  return id
+}
 export function initSync(bytes) {
   const module = new WebAssembly.Module(bytes)
   if (WebAssembly.Module.imports(module).length) throw Error('Unexpected host imports')
@@ -39,26 +44,32 @@ export function initSync(bytes) {
     }
   }
   const api = {
-    *pages(data,{layout='raw',batchSize=8}={}){
+    *pages(data,{layout='raw',rtl,batchSize=8}={}){
       if(!Number.isInteger(batchSize)||batchSize<1||batchSize>256) throw RangeError('Invalid page batch size')
-      const first=api.pdfPages(data,{layout,targetPages:'1'})
+      const first=api.pdfPages(data,{layout,rtl,targetPages:'1'})
       yield* first.pages
       for(let i=2;i<=first.totalPages;i+=batchSize){
         const targetPages=i+'-'+Math.min(first.totalPages,i+batchSize-1)
-        yield* api.pdfPages(data,{layout,targetPages}).pages
+        yield* api.pdfPages(data,{layout,rtl,targetPages}).pages
       }
     },
-    document: (data,format,{maxWords=256,stripHeaders=false}={}) => input(data,(p,n) => {
+    document: (data,format,{maxWords=256,stripHeaders=false,rtl}={}) => input(data,(p,n) => {
       const id = formats.indexOf(format)
       if(id<0) throw TypeError('Unsupported format')
       if(!Number.isInteger(maxWords)||maxWords<1||maxWords>8192) throw RangeError('Expected 1–8192 words')
       if(typeof stripHeaders!=='boolean') throw TypeError('stripHeaders must be boolean')
-      return JSON.parse(output(n,(q,size)=>e.document(p,n,id,maxWords,Number(stripHeaders),q,size)))
+      return JSON.parse(output(n,(q,size)=>rtl===undefined
+        ? e.document(p,n,id,maxWords,Number(stripHeaders),q,size)
+        : e.document_ordered(p,n,id,maxWords,Number(stripHeaders),orderId(rtl),q,size)))
     }),
     formatFromBytes: data => input(data,(p,n) => formats[e.detect(p,n)]),
-    toMarkdownBytes: (data,format,{includeNotes=false,layout="raw"}={}) => input(data,(p,n) => {
+    toMarkdownBytes: (data,format,{includeNotes=false,layout="raw",rtl}={}) => input(data,(p,n) => {
       let id = formats.indexOf(format)
       const mode=layoutId(layout)
+      if(rtl!==undefined){
+        if(includeNotes || (id || e.detect(p,n))!==10) throw TypeError('rtl requires PDF')
+        return output(n,(q,size)=>e.pdf_ordered(p,n,0,0,mode,orderId(rtl),1,q,size))
+      }
       if(mode){
         if((id || e.detect(p,n))!==10) throw TypeError('layout requires PDF')
         id=15+mode
@@ -70,12 +81,13 @@ export function initSync(bytes) {
       if (id < 0) throw Error('Unsupported format')
       return output(n,(q,size)=>e.convert(p,n,id,q,size))
     }),
-    pdfPages: (data,{targetPages='',layout='raw'}={}) => input(data,(p,n) => {
+    pdfPages: (data,{targetPages='',rtl,layout='raw'}={}) => input(data,(p,n) => {
       if (typeof targetPages !== 'string' || targetPages.length > 4096)
         throw RangeError('Invalid PDF page selection')
       const mode=layoutId(layout)
-      const parse = (s,len) => JSON.parse(output(n,(q,size)=>mode
-        ? e.pdf_layout(p,n,s,len,mode,q,size)
+      const parse = (s,len) => JSON.parse(output(n,(q,size)=>rtl!==undefined
+        ? e.pdf_ordered(p,n,s,len,mode,orderId(rtl),0,q,size)
+        : mode ? e.pdf_layout(p,n,s,len,mode,q,size)
         : e.pdf_pages(p,n,s,len,q,size)))
       const result=targetPages ? input(new TextEncoder().encode(targetPages),parse) : parse(0,0)
       if(result.error) throw Object.assign(Error(result.error),{code:'PDF_READ_ERROR'})

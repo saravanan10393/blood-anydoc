@@ -1,42 +1,327 @@
 namespace anydoc
 
-// Some producers encode Arabic presentation glyphs in left-to-right
-// painting order. Normalize only isolated visual lines. Leave logical
-// Arabic, mixed scripts, digits and combining marks in source order.
-priv fn visual_arabic(text: str) -> str {
-    let d = std.bytes.of_str(text)
-    if std.bytes.find_byte(d,0,d.len(),239) == d.len() { return text.clone() }
-    let out = std.bytes.Bytes.new()
-    let start = 0u64
-    while start < d.len() {
-        let end = std.bytes.find_byte(d,start,d.len(),10)
-        let i = start
-        let glyphs = Vec.new<u32>()
-        let visual = end-start <= 16384
-        let letters = 0u64
-        while visual && i < end {
-            if d[i] == 32 { glyphs.push(32); i += 1 }
-            else if d[i] == 194 && i+1 < end && d[i+1] == 160 { glyphs.push(160); i += 2 }
-            else if d[i] == 239 && i+2 < end {
-                let code = 61440u32 + ((d[i+1].to_u32() & 63) << 6) + (d[i+2].to_u32() & 63)
-                if code < 65152 || code > 65276 { visual = false; break }
-                glyphs.push(code)
-                i += 3
-                letters += 1
-            } else { visual = false }
-        }
-        if visual && letters > 1 {
-            for j in 0..glyphs.len() {
-                let code = glyphs[glyphs.len()-1-j]
-                if code < 256 { scalar(mut out,code) }
-                else { out.push_str(ARABIC_FORMS[code.to_u64()-65152]) }
-            }
-        } else { out.push_bytes(d[start..end]) }
-        if end < d.len() { out.push_byte(10) }
-        start = end+1
+// PDF paint order is not specified by Unicode. Recover logical text per
+// physical cell. Never run a display algorithm on already logical text.
+priv fn rtl_floor(keys: [u32], cp: u32) -> u64 {
+    let a = 0u64
+    let b = keys.len()
+    while a+1 < b {
+        let m = (a+b)/2
+        if keys[m] <= cp { a = m } else { b = m }
     }
-    std.text.from_utf8_lossy(out)
+    a
 }
 
-// Unicode Arabic Presentation Forms-B, U+FE80 through U+FEFC.
-priv const ARABIC_FORMS: [str;125] = ["ء", "آ", "آ", "أ", "أ", "ؤ", "ؤ", "إ", "إ", "ئ", "ئ", "ئ", "ئ", "ا", "ا", "ب", "ب", "ب", "ب", "ة", "ة", "ت", "ت", "ت", "ت", "ث", "ث", "ث", "ث", "ج", "ج", "ج", "ج", "ح", "ح", "ح", "ح", "خ", "خ", "خ", "خ", "د", "د", "ذ", "ذ", "ر", "ر", "ز", "ز", "س", "س", "س", "س", "ش", "ش", "ش", "ش", "ص", "ص", "ص", "ص", "ض", "ض", "ض", "ض", "ط", "ط", "ط", "ط", "ظ", "ظ", "ظ", "ظ", "ع", "ع", "ع", "ع", "غ", "غ", "غ", "غ", "ف", "ف", "ف", "ف", "ق", "ق", "ق", "ق", "ك", "ك", "ك", "ك", "ل", "ل", "ل", "ل", "م", "م", "م", "م", "ن", "ن", "ن", "ن", "ه", "ه", "ه", "ه", "و", "و", "ى", "ى", "ي", "ي", "ي", "ي", "لآ", "لآ", "لأ", "لأ", "لإ", "لإ", "لا", "لا"]
+priv fn bidi_class(cp: u32) -> u32 {
+    RTL_CLASS[rtl_floor(RTL_START,cp)]
+}
+
+// d is always a slice of valid UTF-8, split only on character boundaries.
+priv fn rtl_decode(d: [u8], i: u64) -> (u32,u64) {
+    let c = d[i].to_u32()
+    if c < 128 { return (c,i+1) }
+    let n = if c < 224 { 2u64 } else if c < 240 { 3u64 } else { 4u64 }
+    let v = c & (127u32 >> n.to_u32())
+    for j in i+1..i+n { v = (v << 6) | (d[j].to_u32() & 63) }
+    (v,i+n)
+}
+
+priv fn direction(text: str) -> str {
+    let d = std.bytes.of_str(text)
+    let i = 0u64
+    while i < d.len() {
+        let (cp,end) = rtl_decode(d,i)
+        let k = bidi_class(cp)
+        if k == 1 { return "ltr" }
+        if k == 2 { return "rtl" }
+        i = end
+    }
+    "neutral"
+}
+
+priv fn rtl_mirror(cp: u32) -> u32 {
+    let i = rtl_floor(RTL_FROM,cp)
+    if RTL_FROM[i] == cp { RTL_TO[i] } else { cp }
+}
+
+priv fn rtl_emit(d: [u8], mirror: bool, mut out: std.bytes.Bytes) {
+    let i = 0u64
+    while i < d.len() {
+        let (cp,end) = rtl_decode(d,i)
+        let f = rtl_floor(RTL_FORM,cp)
+        if RTL_FORM[f] == cp { out.push_str(RTL_BASE[f]) }
+        else if mirror && i == 0 { scalar(mut out,rtl_mirror(cp)) }
+        else { out.push_bytes(d[i..end]) }
+        i = end
+    }
+}
+
+@derive(Copy)
+priv struct Cluster {
+    a: u64
+    b: u64
+    cp: u32
+    kind: u32
+}
+
+priv fn rtl_reverse(mut v: Vec<Cluster>, a: u64, b: u64) {
+    for i in 0..(b-a)/2 {
+        let tmp = v[a+i]
+        v[a+i] = v[b-i-1]
+        v[b-i-1] = tmp
+    }
+}
+
+// Resolve numbers, paired brackets and surrounding neutrals. Bound the
+// bracket stack even for pathological inputs. No recursion or backtracking.
+priv fn rtl_runs(mut v: Vec<Cluster>, base: u32) {
+    let n = v.len()
+    let stack = [0u64;63]
+    let depth = 0u64
+    for i in 0..n {
+        let cp = v[i].cp
+        let k = v[i].kind
+        if k == 6 || k == 7 {
+            let before = i > 0 && v[i-1].kind == 3
+            let after = i+1 < n && v[i+1].kind == 3
+            v[i].kind = if (before && after) || (k == 7 && (before || after)) { 3 } else { 0 }
+        }
+        if RTL_OPEN[rtl_floor(RTL_OPEN,cp)] == cp {
+            if depth < 63 { stack[depth] = i; depth += 1 }
+        } else if depth > 0 && rtl_mirror(cp) == v[stack[depth-1]].cp {
+            depth -= 1
+            let a = stack[depth]
+            let side = 0u32
+            for j in a+1..i {
+                let t = v[j].kind
+                if t == base { side = base; break }
+                if t == 1 || t == 2 { side = t }
+            }
+            if side != base && side != 0 {
+                let left = a > 0 && v[a-1].kind == side
+                let right = i+1 < n && v[i+1].kind == side
+                if !left && !right { side = base }
+            }
+            v[i].kind = side
+            v[a].kind = side
+        }
+    }
+    let i = 0u64
+    let prev = base
+    while i < n {
+        if v[i].kind != 0 { prev = v[i].kind; i += 1; continue }
+        let a = i
+        while i < n && v[i].kind == 0 { i += 1 }
+        let next = if i == n { base } else { v[i].kind }
+        let side = base
+        if prev == 2 && next == 2 { side = 2 }
+        else if prev != 2 && next != 2 && (prev != 3 || next != 3) { side = 1 }
+        else if base == 1 && ((prev == 3 && next == 2) || (prev == 2 && next == 3)) { side = 2 }
+        for j in a..i { v[j].kind = side }
+    }
+    // Invert the outer level first, then restore embedded spans.
+    if base == 1 {
+        // A level-2 number on the visual left of an embedded RTL span
+        // belongs at its logical end. Reverse digits twice to retain value.
+        i = 0
+        while i < n {
+            if v[i].kind != 3 { i += 1; continue }
+            let a = i
+            while i < n && v[i].kind == 3 { i += 1 }
+            if i < n && v[i].kind == 2 {
+                rtl_reverse(mut v,a,i)
+                for j in a..i { v[j].kind = 2 }
+            }
+        }
+    } else { rtl_reverse(mut v,0,n) }
+    i = 0
+    while i < n {
+        if (v[i].kind == 2) == (base == 2) { i += 1; continue }
+        let a = i
+        while i < n && (v[i].kind == 2) != (base == 2) { i += 1 }
+        rtl_reverse(mut v,a,i)
+    }
+}
+
+priv fn hebrew_final(cp: u32) -> bool {
+    cp == 1498 || cp == 1501 || cp == 1503 || cp == 1507 || cp == 1509
+}
+
+// Use consistent evidence from the same script elsewhere on this page
+// only on cells with no local evidence. Track unshaped text separately.
+@derive(Copy)
+priv struct Evidence {
+    hebrew: bool = false
+    shaped: bool = false
+    plain: bool = false
+}
+
+priv struct OrderReport {
+    ambiguous: bool = false
+    reordered: bool = false
+    inferred: bool = false
+}
+
+priv fn question(cp: u32) -> bool {
+    cp == 1567 || cp == 63 || cp == 33
+}
+
+priv fn page_evidence(d: [u8]) -> Evidence {
+    let i = 0u64
+    let heb = 0i32
+    let ara = 0i32
+    let plain = 0i32
+    let heb_terminal = 0i32
+    let initial = false
+    let start = true
+    let previous = 0u32
+    let prev_shape = 0u32
+    let letter = false
+    while i < d.len() {
+        let (cp,end) = rtl_decode(d,i)
+        i = end
+        if cp >= 128 && bidi_class(cp) == 4 { continue }
+        let current = cp >= 1488 && cp <= 1514
+        if initial && question(previous) {
+            if current { heb_terminal += 1 }
+            if cp >= 1568 && cp <= 1791 && bidi_class(cp) == 2 { plain += 1 }
+        }
+        if question(cp) {
+            if letter { heb_terminal -= 1 }
+            if previous >= 1568 && previous <= 1791 && bidi_class(previous) == 2 { plain -= 1 }
+        }
+        initial = start
+        if cp != 32 && cp != 160 { start = cp == 10 || cp == 13 || cp == 9 || cp == 12 }
+        let f = rtl_floor(RTL_FORM,cp)
+        let shape = if RTL_FORM[f] == cp { RTL_SHAPE[f] } else { 0u32 }
+        if letter && current {
+            if hebrew_final(previous) { heb += 1 }
+            if hebrew_final(cp) { heb -= 1 }
+        }
+        if (prev_shape & 2) != 0 && (shape & 1) != 0 { ara += 1 }
+        if (prev_shape & 1) != 0 && (shape & 2) != 0 { ara -= 1 }
+        prev_shape = shape
+        previous = cp
+        letter = current
+    }
+    Evidence { hebrew: heb >= 2 || (heb >= 0 && heb_terminal > 0), shaped: ara >= 2, plain: plain > 0 }
+}
+
+// order 0 auto, 1 preserve, 2 logical, 3 visual RTL, 4 visual LTR.
+// Initial/final joins and Hebrew final letters are directional evidence.
+// An unshaped string may be valid in either order. Prefer logical on ties.
+priv fn rtl_cell(d: [u8], order: i32, evidence: Evidence, mut report: OrderReport, mut out: std.bytes.Bytes) {
+    let nonascii = false
+    for c in d { if c >= 128 { nonascii = true; break } }
+    if !nonascii { out.push_bytes(d); return }
+    if order == 2 || d.len() > 65536 {
+        if order != 2 { report.ambiguous = true }
+        rtl_emit(d,false,mut out)
+        return
+    }
+    let v = Vec.new<Cluster>()
+    let i = 0u64
+    let score = 0i32
+    let rtl = 0u64
+    let first = 0u32
+    let last = 0u32
+    let hebrew = false
+    let plain = false
+    let forms = false
+    let controls = false
+    let join = false
+    let flag = false
+    while i < d.len() {
+        let (cp,end) = rtl_decode(d,i)
+        let k = bidi_class(cp)
+        let f = rtl_floor(RTL_FORM,cp)
+        if RTL_FORM[f] == cp { forms = true }
+        if k == 5 { controls = true }
+        let n = v.len()
+        if n > 0 && ((k == 4 && cp != 8204) || (k == 8 && v[n-1].kind != 2) || join || (flag && k == 9)) {
+            v[n-1].b = end
+        } else {
+            if k == 1 || k == 2 {
+                if first == 0 { first = k }
+                last = k
+            }
+            if cp >= 1488 && cp <= 1514 { hebrew = true }
+            if cp >= 1568 && cp <= 1791 && k == 2 { plain = true }
+            if k == 2 { rtl += 1 }
+            v.push(Cluster { a: i, b: end, cp: cp, kind: if k == 9 || k == 4 || k == 8 { 0 } else { k } })
+        }
+        flag = k == 9 && !flag
+        join = k == 8 && n > 0 && v[n-1].cp >= 9728 && v[n-1].kind != 2
+        i = end
+    }
+    if !forms && rtl == 0 { out.push_bytes(d); return }
+    // Preserve separately painted leading vowel points on the first
+    // visual glyph. Move them into the cluster before inverting runs.
+    let prefix = 0u64
+    if v.len() >= 2 && bidi_class(v[0].cp) == 4 && v[1].kind == 2 {
+        prefix = v[1].a
+    }
+    for j in 0..v.len() {
+        let cp = v[j].cp
+        let f = rtl_floor(RTL_FORM,cp)
+        let shape = if RTL_FORM[f] == cp { RTL_SHAPE[f] } else { 0u32 }
+        let final_letter = hebrew_final(cp)
+        let left = j > 0 && v[j-1].kind == 2
+        let right = j+1 < v.len() && v[j+1].kind == 2
+        if left != right {
+            let weight = if right { 1i32 } else { -1i32 }
+            if shape == 2 || final_letter { score += weight }
+            if shape == 1 { score -= weight }
+        }
+    }
+    if order == 0 && rtl > 0 {
+        if question(v[0].cp) { score += 1 }
+        if question(v[v.len()-1].cp) { score -= 1 }
+        if score == 0 {
+            if (evidence.hebrew && hebrew) || (evidence.shaped && forms) || (evidence.plain && plain && !forms) {
+                score = 1
+                report.inferred = true
+            } else { report.ambiguous = true }
+        }
+    }
+    if controls && rtl > 0 { report.ambiguous = true }
+    if controls || rtl == 0 || (order == 0 && score <= 0) {
+        if forms { rtl_emit(d,false,mut out) } else { out.push_bytes(d) }
+        return
+    }
+    let base = if order == 4 || (order == 0 && first == 1 && last == 1) { 1u32 } else { 2u32 }
+    report.reordered = true
+    rtl_runs(mut v,base)
+    for item in v {
+        if prefix > 0 && item.a == 0 { continue }
+        rtl_emit(d[item.a..item.b],item.kind == 2,mut out)
+        if prefix > 0 && item.a == prefix { rtl_emit(d[..prefix],false,mut out) }
+    }
+}
+
+priv fn logical_pdf(text: str, order: i32, mut report: OrderReport) -> str fails { pdf.Error } {
+    if order == 1 { return text.clone() }
+    let d = std.bytes.of_str(text)
+    let possible = false
+    for c in d { if (c >= 214 && c <= 223) || c >= 239 || c == 224 { possible = true; break } }
+    if !possible { return text.clone() }
+    let evidence = if order == 0 { page_evidence(d) } else { Evidence {} }
+    let out = std.bytes.Bytes.new()
+    let a = 0u64
+    let i = 0u64
+    while i < d.len() {
+        let c = d[i]
+        let sep = c == 226 && i+2 < d.len() && d[i+1] == 128 && (d[i+2] == 168 || d[i+2] == 169)
+        if c == 10 || c == 13 || c == 9 || c == 12 || sep {
+            rtl_cell(d[a..i],order,evidence,mut report,mut out)
+            layout_guard(out.len())?
+            let end = if sep { i+3 } else { i+1 }
+            out.push_bytes(d[i..end])
+            a = end
+            i = end
+        } else { i += 1 }
+    }
+    rtl_cell(d[a..],order,evidence,mut report,mut out)
+    layout_guard(out.len())?
+    std.text.from_utf8_lossy(out)
+}

@@ -27,12 +27,16 @@ with TemporaryDirectory() as tmp:
     with ZipFile(doc,'w',compression=ZIP_DEFLATED) as z:
         prefix='<w:document><w:p><w:r><w:t>'
         z.writestr('word/document.xml',prefix+'a'*(65535-len(prefix))+'€&amp;more</w:t></w:r></w:p></w:document>')
+    rtl = Path(tmp,'logical.docx')
+    with ZipFile(rtl,'w',compression=ZIP_DEFLATED) as z:
+        z.writestr('word/document.xml','<w:document><w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:rtl/></w:rPr><w:t>שלום مرحبا 123 فارسی اردو</w:t></w:r></w:p></w:document>')
     subprocess.run(['node','--input-type=module','-e',r"""
       import assert from 'node:assert/strict'
       import {readFileSync as read} from 'node:fs'
       import {initSync} from './index.mjs'
       const engine=initSync(read('docs/anydoc.wasm'))
       const data=read(process.argv[1])
+      assert.equal(engine.document(read(process.argv[3])).pages[0].markdown.trim(),'שלום مرحبا 123 فارسی اردو')
       const md=engine.toMarkdownBytes(data)
       assert.ok(md.includes('### Revenue'))
       assert.ok(md.includes('| 0 |  | 0 |'))
@@ -41,4 +45,4 @@ with TemporaryDirectory() as tmp:
       assert.match(engine.toMarkdownBytes(data,'pptx',{includeNotes:true}),/private text/)
       assert.ok(engine.toMarkdownBytes(read(process.argv[2])).endsWith('€&more\n'))
       console.log('Chart indexes, external links, speaker privacy and XML chunk boundaries passed.')
-    """,str(path),str(doc)],check=True)
+    """,str(path),str(doc),str(rtl)],check=True)
