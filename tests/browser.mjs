@@ -12,9 +12,10 @@ for(const name of process.argv.slice(2)){
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
     // Give Blob workers a non-opaque origin even on WebKit. Serve
-    // the committed HTML from memory, with all other requests blocked.
+    // the committed HTML from memory. Block other HTTP(S) requests,
+    // leaving local blob: worker URLs alone on WebKit.
     const url='https://studio.test/index.html'
-    await page.route('**/*',route=>route.request().url()===url
+    await page.route(/^https?:/,route=>route.request().url()===url
       ? route.fulfill({contentType:'text/html; charset=utf-8',body:readFileSync(new URL('../docs/index.html',import.meta.url))})
       : route.abort())
     page.on('console',msg=>{if(msg.type()==='error')console.error(name,msg.text().slice(0,250))})
