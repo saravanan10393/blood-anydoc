@@ -275,7 +275,7 @@ The PDF-only export `pdf_pages(inputPtr, inputLen, selectionPtr, selectionLen, o
 
 ## Build, test and deploy
 
-Use Blood 0.0.27, Clang and wasm-ld (tested with LLVM 19), plus Node 20+. Set BLOOD_CC and BLOOD_WASM_LD to versioned executable paths if needed. The first two steps below work with the checked-in binary.
+Use Blood 0.0.28, Clang and wasm-ld (tested with LLVM 19), plus Node 20+. Set BLOOD_CC and BLOOD_WASM_LD to versioned executable paths if needed. The first two steps below work with the checked-in binary.
 
 ```sh
 npm ci --ignore-scripts

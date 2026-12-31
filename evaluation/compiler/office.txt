@@ -1,0 +1,19 @@
+
+> blood-anydoc@0.2.0-rc.2 bench
+> node tests/compare.mjs tests --bench
+
+name bytes rust_us blood_us rust/blood
+handmade-quoted.csv 66 450.38 11.61 38.79x
+handmade-semicolon.csv 30 338.30 8.72 38.81x
+handmade-utf16.csv 62 316.86 10.38 30.54x
+sheet.csv 210 366.57 10.76 34.08x
+handmade-manyrefs.docx 1594 749.82 109.57 6.84x
+handmade-outline.docx 1413 163.85 40.00 4.10x
+handmade-strict.docx 1635 128.43 29.45 4.36x
+handmade-altpath.pptx 1643 111.14 36.27 3.06x
+handmade-strict.pptx 1709 123.10 39.79 3.09x
+handmade-merged.xlsx 1686 160.87 44.35 3.63x
+handmade-manifestcomment.odt 717 48.27 9.53 5.06x
+sheet.ods 16142 1278.53 139.66 9.15x
+handmade-cyrillic.doc 5632 48.93 5.87 8.33x
+10000-rows.csv 180023 52791.70 3340.63 15.80x

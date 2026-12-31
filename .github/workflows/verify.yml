@@ -64,13 +64,13 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - name: Verify and unpack Blood 0.0.27
+      - name: Verify and unpack Blood 0.0.28
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y clang-19 lld-19
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.27/blood-0.0.27-linux-x86_64.tar.gz -o toolchain.tgz
-          echo 'cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a  toolchain.tgz' | sha256sum -c -
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz -o toolchain.tgz
+          echo '6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b  toolchain.tgz' | sha256sum -c -
           mkdir toolchain
           tar -xzf toolchain.tgz -C toolchain
           echo "$RUNNER_TEMP/toolchain" >> "$GITHUB_PATH"

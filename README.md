@@ -46,6 +46,8 @@ These behaviors have [regression tests](tests/test.mjs). They do not imply bette
 
 ## Performance snapshot
 
+[Blood 0.0.28 compiler comparison](evaluation/compiler/README.md) covers 15,032 PDFs, Wasm size, memory, RTL and table accuracy. The 0.0.27 and 0.0.28 builds are byte-identical.
+
 The original benchmark build (d775789) returned text for all 54 reference-accepted files, with **13 exact Markdown matches**. Timings cover only those matches and one generated CSV. The test compares warmed Wasm modules on Node.js. Less processing in Blood can contribute to faster times.
 
 | Input | AnyDoc Rust Wasm | Blood Wasm | Ratio |
@@ -73,7 +75,7 @@ To use the unbundled demo, serve this directory locally with the following comma
 
 ## Rebuild and verify
 
-Install Blood 0.0.27, Clang and wasm-ld (tested with LLVM 19). Set BLOOD_CC and BLOOD_WASM_LD to their executable paths if using versioned commands. Vendored packages require no network access during the build.
+Install Blood 0.0.28, Clang and wasm-ld (tested with LLVM 19). Set BLOOD_CC and BLOOD_WASM_LD to their executable paths if using versioned commands. Vendored packages require no network access during the build.
 
     blood check anydoc
     ./build.sh

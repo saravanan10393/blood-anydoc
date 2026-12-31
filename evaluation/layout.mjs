@@ -1,6 +1,6 @@
 import {readFileSync, readdirSync, mkdirSync, writeFileSync} from 'node:fs'
 import {initSync} from '../index.mjs'
-const engine=initSync(readFileSync(new URL('../docs/anydoc.wasm',import.meta.url)))
+const engine=initSync(readFileSync(process.env.WASM ?? new URL('../docs/anydoc.wasm',import.meta.url)))
 for(const folder of ['data','holdout','validation']){
   const dir='analysis/'+folder
   mkdirSync(dir,{recursive:true})
