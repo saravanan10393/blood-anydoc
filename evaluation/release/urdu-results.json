@@ -4,13 +4,13 @@
     "phrases": 11,
     "tokens": 58,
     "previous": {
-      "matched": 25,
-      "ordered": 2,
-      "replacements": 2267
-    },
-    "blood": {
       "matched": 55,
       "ordered": 9,
+      "replacements": 6
+    },
+    "blood": {
+      "matched": 57,
+      "ordered": 10,
       "replacements": 6
     },
     "lite": {
@@ -24,9 +24,9 @@
     "phrases": 11,
     "tokens": 85,
     "previous": {
-      "matched": 10,
-      "ordered": 0,
-      "replacements": 6065
+      "matched": 85,
+      "ordered": 11,
+      "replacements": 19
     },
     "blood": {
       "matched": 85,
@@ -44,14 +44,14 @@
     "phrases": 7,
     "tokens": 58,
     "previous": {
-      "matched": 5,
-      "ordered": 0,
-      "replacements": 1568
-    },
-    "blood": {
       "matched": 54,
       "ordered": 4,
       "replacements": 7
+    },
+    "blood": {
+      "matched": 54,
+      "ordered": 5,
+      "replacements": 1
     },
     "lite": {
       "matched": 0,

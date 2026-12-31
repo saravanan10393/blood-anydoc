@@ -319,6 +319,7 @@ priv fn rtl_cell(d: [u8], order: i32, evidence: Evidence, mut report: OrderRepor
     if v.len() >= 2 && bidi_class(v[0].cp) == 4 && v[1].kind == 2 {
         prefix = v[1].a
     }
+    let arabic_endings = 0i32
     for j in 0..v.len() {
         let cp = v[j].cp
         let f = rtl_floor(RTL_FORM,cp)
@@ -328,11 +329,18 @@ priv fn rtl_cell(d: [u8], order: i32, evidence: Evidence, mut report: OrderRepor
         let right = j+1 < v.len() && v[j+1].kind == 2
         if left != right {
             let weight = if right { 1i32 } else { -1i32 }
+            // Ta marbuta is word-final. Require repeated evidence
+            // in this cell, independent of the surrounding language.
+            if cp == 1577 { arabic_endings += weight }
             if shape == 2 || final_letter || cp == 1746 || cp == 1722 { score += weight }
             if shape == 1 { score -= weight }
         }
     }
     if order == 0 && rtl > 0 {
+        if !forms && !hebrew && score == 0 {
+            if arabic_endings >= 2 { score = 1 }
+            if arabic_endings <= -2 { score = -1 }
+        }
         if question(v[0].cp) || (plain && v[0].cp == 46) { score += 1 }
         if question(v[v.len()-1].cp) || (plain && !evidence.plain && v[v.len()-1].cp == 46) { score -= 1 }
         if score == 0 {
@@ -350,10 +358,18 @@ priv fn rtl_cell(d: [u8], order: i32, evidence: Evidence, mut report: OrderRepor
     let base = if order == 4 || (order == 0 && first == 1 && last == 1) { 1u32 } else { 2u32 }
     report.reordered = true
     rtl_runs(mut v,base)
+    let begin = out.len()
     for item in v {
         if prefix > 0 && item.a == 0 { continue }
         rtl_emit(d[item.a..item.b],item.kind == 2,mut out)
         if prefix > 0 && item.a == prefix { rtl_emit(d[..prefix],false,mut out) }
+    }
+    if order == 0 && std.bytes.find_byte(d,0,d.len(),219) < d.len() {
+        let normalized = urdu_boundaries(out.view_of()[begin..])
+        if normalized.len() > 0 {
+            out.resize(begin,0)
+            out.push_bytes(normalized.view_of())
+        }
     }
 }
 
@@ -396,6 +412,40 @@ priv fn logical_pdf(text: str, order: i32, mut report: OrderReport) -> str fails
         }
     }
     logical_lines(d,order,mut report)?
+}
+
+// Bari yeh (U+06D2) ends an Urdu word. Some visual text runs omit
+// the following space. Restrict inference to automatic reordering,
+// with Urdu letters on both sides. Preserve source and explicit modes.
+priv fn urdu_boundaries(d: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let start = 0u64
+    let i = 0u64
+    while i+4 <= d.len() {
+        if d[i] == 219 && d[i+1] == 146 && i >= 2 && d[i-2] >= 216 && d[i-2] <= 219 {
+            let (next,_) = rtl_decode(d,i+2)
+            if (next >= 1569 && next <= 1594) || (next >= 1601 && next <= 1610) ||
+               (next >= 1657 && next <= 1740 && bidi_class(next) == 2) {
+                // Restore a fused genitive after an independent pronoun
+                // only when it also runs into the following noun.
+                if i >= 6 && (i == 6 || d[i-7] <= 32) && i-6 >= start &&
+                   std.bytes.eq(d[i-2..i],"ک") {
+                    let stem = d[i-6..i-2]
+                    if std.bytes.eq(stem,"آپ") || std.bytes.eq(stem,"ان") || std.bytes.eq(stem,"اس") {
+                        out.push_bytes(d[start..i-2])
+                        out.push_byte(32)
+                        start = i-2
+                    }
+                }
+                out.push_bytes(d[start..i+2])
+                out.push_byte(32)
+                start = i+2
+            }
+        }
+        i += 1
+    }
+    if start > 0 { out.push_bytes(d[start..]) }
+    out
 }
 
 priv fn logical_lines(d: [u8], order: i32, mut report: OrderReport) -> str fails { pdf.Error } {

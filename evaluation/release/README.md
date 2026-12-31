@@ -1,104 +1,64 @@
-# Blood AnyDoc development build after 0.2.0-rc.2
+# Blood AnyDoc accuracy assessment
 
-**Deployment decision** — Pilot trusted digital documents with review. Parse success and table adjacency precision passed. General recall, RTL token recall, RTL phrase recovery and table adjacency recall remain open. The Wasm has zero host imports. No OCR ran in any engine.
+**Use with review.** General and RTL recall remain below 99%. Table recall remains below 95%. The parser runs entirely in Blood 0.0.28, with zero Wasm imports. No engine used OCR. The [baseline](https://github.com/saravanan10393/blood-anydoc/tree/9735f6c/evaluation/release) used the same compiler. The Wasm shrank from 992,985 to 986,897 bytes by packing the Japanese character map into 16-bit entries.
 
-## Expanded comparison with LiteParse 2.26.0
+## General text
 
-The 15,032 distinct source PDFs cover 16,966 pages. The extension adds the next 5,000 DocLayNet PDFs by archive index. This expands coverage within the same dataset. Some examples informed development. The table and RTL suites below are scored separately.
+The 15,032 PDFs cover 16,966 pages from DocLayNet, DocBank, FinTabNet, GovReport and PubTables. The [first set](scores.csv) and [extension](extra/scores.csv) compare the new engine and LiteParse with saved baseline outputs on matching files. Some examples informed development. Token scores use page-local multiset intersections of case-folded NFKC alphanumeric tokens against PyMuPDF 1.26.6. Errors receive zero matches. This measures extractor agreement and ignores order.
 
-| Metric | Blood Wasm | LiteParse |
-| --- | ---: | ---: |
-| Original 10,032 token recall | 98.017% | 98.623% |
-| Additional 5,000 token recall | 97.816% | 98.556% |
-| Combined token recall | 97.959% | 98.604% |
-| Combined token precision | 96.307% | 97.310% |
-| Errors / empty outputs | 0 / 271 | 0 / 276 |
-| Median per PDF on 14,754 paired results | 0.984 ms | 18.545 ms |
-
-On both sets combined, 3,369 PDFs gained matches and 62 lost matches relative to `74e41b2`, a net gain of 42,822 tokens. All empty Blood outputs had zero reference tokens. Run `python evaluation/release/combined.py` to pool per-file scores and compute the median for files with reference tokens and nonempty success in both current engines. The [additional scores](extra/scores.csv) and [run summary](extra/corpus.txt) use `537e689` as their historical baseline.
-
-## Original source PDFs
-
-We reran the candidate and LiteParse 2.26.0 against the saved Blood baseline from `0fabd42` on 10,032 matching inputs (11,966 pages). Output is scored against PyMuPDF 1.26.6 text, using case-folded NFKC alphanumeric tokens counted with multiplicity per page. An error receives zero matches. Recall divides matches by reference tokens. Precision divides matches by emitted tokens. A match does not establish reading order. Only checksums, counts and times are published.
-
-| Dataset | PDFs | Previous Blood recall | New Blood recall | LiteParse recall |
-| --- | ---: | ---: | ---: | ---: |
-| DocLayNet | 10,000 | 90.368% | 97.723% | 98.452% |
-| DocBank sources | 10 | 94.290% | 95.394% | 95.905% |
-| FinTabNet sources | 9 | 91.788% | 99.921% | 99.677% |
-| GovReport GAO | 4 | 77.568% | 99.180% | 99.918% |
-| PubTables sources | 9 | 96.851% | 96.662% | 99.382% |
-| **All** | **10,032** | **90.554%** | **98.017%** | **98.623%** |
-
-| Metric | Previous Blood | New Blood | LiteParse |
+| Metric | 9735f6c | New Blood | LiteParse 2.26.0 |
 | --- | ---: | ---: | ---: |
-| Parser errors | 55 | 0 | 0 |
-| Empty outputs | 184 | 186 | 188 |
-| Token precision | 71.00% | 96.43% | 97.35% |
-| Shared-success median | 0.936 ms | 1.002 ms | 18.690 ms |
+| First 10,032 recall | 98.017% | 98.074% | 98.623% |
+| Next 5,000 recall | 97.816% | 97.942% | 98.556% |
+| Pooled recall | 97.959% | 98.036% | 98.604% |
+| Pooled precision | 96.307% | 96.401% | 97.310% |
+| Errors / empty | 0 / 271 | 0 / 271 | 0 / 276 |
 
-The parser can use simple-font widths, character spacing and kerning to separate words across positioned text objects. It also recognizes literal StandardEncoding font headers and additional scientific glyph names. If widths are unavailable it falls back to estimated advances.
+Blood recovered 7,060,157 of 7,201,632 reference tokens. It gained 5,541 matches across 287 PDFs. No PDF lost matches. Changes include decoding stylistic glyph suffixes and refining word boundaries. On 14,754 common nonempty successes with reference tokens, median API calls took 0.818 ms for Blood and 19.667 ms for LiteParse. These are separate runs on shared hardware with different API work. Run `python evaluation/release/combined.py` to pool the counts.
 
-Separate engine processes ran with overlapping workloads on a shared Linux x86-64 host with Node 24.22.3. One warmup and one measured API call per file, with resident bytes and a reused instance. Both Blood versions used `pdfPages({rtl:'auto'})` with raw layout. LiteParse computed JSON with OCR disabled. Medians in the original-set table cover 9,789 common nonempty successes with reference tokens. Different API work, contention and file sizes preclude a general speedup claim.
+## Four-engine replay
 
-[Input hashes and per-file counts](scores.csv) · [Summary and builds](corpus.txt)
+[Sample results](sample.json.gz) cover every 150th DocLayNet PDF from index 0 through 14,999. Three fresh processes per engine ran on Linux with Node 24.22.3 and `--liftoff-only` to avoid an optimizing compiler memory failure with Rust Wasm. Times are medians of run medians on 90 common successes. RSS is the median process peak across all 100 attempts, including runtime overhead.
+
+| Engine and output | Median ms | Peak MiB | Errors per run |
+| --- | ---: | ---: | ---: |
+| Blood 9735f6c raw pages | 1.915 | 51.37 | 0 |
+| New Blood raw pages | 2.110 | 51.49 | 0 |
+| AnyDoc 0.2.5 Markdown | 20.857 | 95.99 | 10 |
+| LiteParse 2.26.0 JSON | 16.258 | 86.68 | 0 |
+
+The new build was 10.2% slower in this small separate-process sample. To check the difference, [paired.mjs](../compiler/paired.mjs) alternates which Blood build runs first on each PDF and each pass. With default Node optimization, six passes of 1,500 PDFs after 100 warmups gave a [median paired time ratio](paired.jsonl) of 0.999. With `--liftoff-only`, the [same test](paired-liftoff.jsonl) gave 1.009. On [20 paired passes of the original 100 files](paired-100.jsonl) the ratio was 1.007, compared with 1.008 in a [control comparing the old binary to itself](paired-control.jsonl). The small differences are within observed timing variation. [Office benchmark](office.txt)
+
+Run `node evaluation/compiler/paired.mjs "$work/baseline.wasm" docs/anydoc.wasm "$work/pages" "$work/extra/pages"` from the repository after preparing the datasets below. For the smaller replay add `--liftoff-only` after `node` and append `small` after the paths. For the control pass the old binary twice.
+
+For the four-way text check, [documents.py](../compiler/documents.py) pools text per document because AnyDoc emits one Markdown string. On 67 ICDAR PDFs, both Blood builds recovered 94,646 of 96,826 reference tokens, AnyDoc recovered 93,874 with one error and LiteParse recovered 96,738. On the 50 manual Urdu passages below, the document-wide search recovered 44, 46, 0 and 0 respectively. AnyDoc failed on three RTL files. AnyDoc was not run on the full 15,032 PDFs. The [sample runner](../compiler/sample.mjs) accepts a Wasm path, `anydoc` or `lite` followed by a PDF directory and optional output directory. Use the [compiler benchmark setup](../compiler/README.md) for dependencies.
 
 ## Manually checked Urdu
 
-Compared with `74e41b2`, the same 50 passages improved from 43 to 44 complete sequences with 369 matched tokens in both runs. The parser retains the first glyph’s font when a clipped run switches fonts at the end. Some references contain word spacing or spelling that differs from the embedded text. We kept the original transcriptions.
+[First set](urdu-results.json) and [additional pages](urdu-extra-results.json) cover eight pages of three publications with damaged mappings. The unchanged transcriptions test page-local token matches and contiguous ordered sequences after NFKC and removal of marks, formatting controls and punctuation. These development cases need independent validation.
 
-I transcribed passages from the rendered pages without OCR. The first set covers five pages of the three publications with damaged mappings. The three additional pages were selected for the earlier evaluation and used for development here. These are additional pages from the same corpus, not independent documents. The comparison here uses the historical build `1221de3` and LiteParse 2.26.0 without OCR.
-
-| Check | Previous Blood | Current Blood | LiteParse |
+| Metric | 9735f6c | New Blood | LiteParse |
 | --- | ---: | ---: | ---: |
-| [First set](urdu-gold.json) tokens | 40/201 | 194/201 | 11/201 |
-| First set ordered passages | 2/29 | 24/29 | 0/29 |
-| [Additional pages](urdu-extra.json) tokens | 92/176 | 175/176 | 22/176 |
-| Additional ordered passages | 6/21 | 20/21 | 0/21 |
-| All sampled tokens | 132/377 | **369/377 (97.88%)** | 33/377 |
-| All ordered passages | 8/50 | **44/50 (88%)** | 0/50 |
+| Tokens | 369/377 | 371/377 | 33/377 |
+| Complete passages | 44/50 | 46/50 | 0/50 |
 
-[First set counts](urdu-results.json) · [Additional counts](urdu-extra-results.json) · [Scorer](urdu.py)
-
-The scorer applies NFKC, drops format controls and nonspacing marks, and compares alphanumeric tokens case-sensitively. Token counts use a page-local multiset intersection, so a token elsewhere on the page can count. Passage recovery requires the complete contiguous token sequence in order. Punctuation is excluded. These samples measure recall only. They deliberately emphasize difficult Urdu pages and cannot establish overall document accuracy. Word spacing, spelling variants, clipped runs, and separate text blocks for English acronyms still affect the results. A second independent Urdu transcription review is needed.
-
-Across the three affected files, replacement characters fell from 9,900 to 32. This is a diagnostic. Incorrect substitutions and dropped text can also reduce the count. The [Blood decoder](../../vendor/pdf/nastaliq.blood) checks embedded font metadata before using the Noto Nastaliq Urdu 3.007 lookup. The [offline generator](../../tools/nastaliq.py) uses the pinned font and uharfbuzz 0.57.0 to derive glyph data. Neither is loaded at runtime. See [font license](../../NOTO-OFL.txt).
+The parser retains dot information across clipped text objects in Noto Nastaliq Urdu 3.007 and infers additional Urdu word boundaries in automatic mode. Spelling and joined words still account for misses. On the Yellow Card PDF, three repaired instances of “آپ” lost three single-letter matches against the damaged reference (19 to 16). Six replacement characters disappeared. Manual token matches held at 54/58 and complete passages rose from four to five of seven.
 
 ## Public RTL documents
 
 The [manifest](rtl-sources.json) pins 26 government publications, 158 pages, from New York City, the IRS, Wandsworth and Israeli ministries. The reference here counts only runs of Hebrew or Arabic-script letters after NFKC, mark and format-control removal. It excludes Latin labels and digits. This is **agreement with an extractor**, especially uncertain for broken Urdu encodings. PyMuPDF itself fragmented words and returned unrelated characters on some pages. The Persian sample is a single guide. Some NYC publications reuse the same text at different sizes.
 
-| Language | Files | Pages | Previous Blood | New Blood | LiteParse |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Arabic | 15 | 67 | 8.30% | 92.31% | 83.67% |
-| Hebrew | 3 | 18 | 99.34% | 99.34% | 97.49% |
-| Persian | 1 | 20 | 16.36% | 99.78% | 97.44% |
-| Urdu | 7 | 53 | 37.48% | 16.73% | 49.52% |
-| **All** | **26** | **158** | **46.38%** | **73.57%** | **80.10%** |
+[Across 26 files](rtl-results.json), Blood improved from 19,465 to 19,473 of 26,456 tokens (73.61%). LiteParse matched 21,191 (80.10%). Outside the three damaged publications Blood reached 84.89%. Automatic ordering now uses repeated word-final Arabic ta marbuta as evidence when other signals tie.
 
 The original first-page phrase test remains unchanged. Blood recovered **16/18** in order, up from 11/18 in rc.2. LiteParse recovered 11/18. Both outstanding labels refer to the Hebrew work-flexibility PDF. Inspection of the rendered first page found neither requested string. Its title begins “גמישות ומעברים בשוק העבודה המשתנה”. Inserting absent words would be an extraction error.
 
 The [separate reading-order check](reading-order.json) replaces those two labels with title excerpts and adds eight passages from six interior pages of the NYC Urdu ICE guide. We manually read the visible text without OCR. After NFKC, removal of marks and formatting controls and whitespace collapse, Blood recovered **26/26** and LiteParse **13/26**. On the eight additional passages the counts were 8 and 0. The parser now uses the observed displacement before a slash in visual Nastaliq to retain the space after it in logical order. These examples guided development. They are a regression check and cannot establish general accuracy. The [synthetic suite](synthetic.json) scored 144/148 automatically and 148/148 with known order.
 
-Historical PyMuPDF agreement fell from 84.30% to 73.57% overall and from 53.51% to 16.73% in Urdu. This regression is reported without changing the reference. It fragments words such as “میں” and emits unrelated characters for missing mappings. Correct reconstructions can therefore lose matches. The manual checks cover only excerpts and cannot explain every discrepancy.
-
-[Results per publication](rtl-results.json)
-
 ## Table structure
 
-On 67 ICDAR PDFs, 58 produced inferred tables. Blood matched 19,625 of 22,349 adjacent-cell pairs (**87.81% recall**, previously 80.05%). Of 20,349 predicted pairs, **96.44%** matched, up from 95.91%. Reaching 95% recall requires 1,607 more correct pairs while retaining precision. The [scorer](../structure.py) excludes spanning and empty reference cells and pools tables per page. It scores the original cell links without partial credit.
+On 67 ICDAR PDFs, Blood inferred tables in 58 and recovered 19,825 of 22,349 labeled adjacent-cell pairs, up from 19,625. Recall rose from 87.81% to 88.71%. Precision rose from 96.44% to 96.50% on 20,543 predictions. No labeled document lost correct pairs. The [scorer](../structure.py) excludes spanning and empty cells and pools tables per page. The other APIs were scored for text only.
 
-The new layout pass checks repeated column counts before splitting packed fields. It recognizes grouped headers and thousands, survey rows, and column-major numeric runs. The score on us-012 rose from 21 to 196 of 212 and us-022 rose from 0 to 115 of 115. These files informed development. Review inferred structure before relying on financial values. Two encrypted PDFs outside ICDAR still fail in the 47-file split. LiteParse was compared on text and order only. The adjacency test requires structured cell predictions.
-
-| Diagnostic for 2,724 unmatched pairs | Count |
-| --- | ---: |
-| Both cell values occurred as cells on the same page | 326 |
-| Both token sequences occurred in page text but at least one was absent as a cell | 1,948 |
-| At least one sequence was missing from page text | 450 |
-
-These checks count occurrences anywhere on a page, so repeated numbers can satisfy them accidentally. They help prioritize investigation and do not prove a cause. Multi-line headers, interior omissions and cells with differing text segmentation remain open.
-
-[Structure counts](structure.csv) · [Additional splits](structure.txt)
+Aligned headers and grouped numeric fields account for some gains. Reaching 95% requires 1,407 additional correct pairs. Of the 2,524 missed links, 1,821 had both sequences in text only, 253 had both cells found and 450 lacked a sequence in text. Two encrypted files in the separate 47-file split still fail. See [per-file results](structure.csv) and [diagnostics](structure.txt).
 
 ## Repeat the evaluation
 
@@ -106,7 +66,7 @@ Prepare the original `pages` and `reference` directories with the [large corpus 
 
 ```sh
 repo="$PWD"
-git show 0fabd42:docs/anydoc.wasm > "$work/baseline.wasm"
+git show 9735f6c:docs/anydoc.wasm > "$work/baseline.wasm"
 export NODE_PATH="$work/node_modules"
 run_engines() {
   WASM="$work/baseline.wasm" node "$repo/evaluation/large/release.mjs" baseline
@@ -119,7 +79,7 @@ python "$repo/evaluation/large/release_score.py" report
 mkdir -p extra && cd extra
 DOC_START=10000 DOC_STOP=15000 DOC_ONLY=1 python "$repo/evaluation/large/download.py"
 python "$repo/evaluation/large/reference.py"
-git -C "$repo" show 537e689:docs/anydoc.wasm > "$work/extra/old.wasm"
+git -C "$repo" show 9735f6c:docs/anydoc.wasm > "$work/extra/old.wasm"
 WASM="$work/extra/old.wasm" node "$repo/evaluation/large/release.mjs" baseline
 node "$repo/evaluation/large/release.mjs" lite
 node "$repo/evaluation/large/release.mjs" blood
@@ -130,10 +90,7 @@ python "$repo/evaluation/release/rtl.py" prepare
 run_engines
 python "$repo/evaluation/release/rtl.py" score > rtl-results.json
 python "$repo/evaluation/release/reading_order.py" > reading-order.json
-git -C "$repo" show 1221de3:docs/anydoc.wasm > "$work/previous.wasm"
-WASM="$work/previous.wasm" node "$repo/evaluation/large/release.mjs" baseline
-mv baseline previous
-WASM="$work/baseline.wasm" node "$repo/evaluation/large/release.mjs" baseline
+ln -s baseline previous
 python "$repo/evaluation/release/urdu.py" > urdu-results.json
 python "$repo/evaluation/release/urdu.py" --extra > urdu-extra-results.json
 ```

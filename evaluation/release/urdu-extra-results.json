@@ -4,9 +4,9 @@
     "phrases": 3,
     "tokens": 17,
     "previous": {
-      "matched": 1,
-      "ordered": 0,
-      "replacements": 6065
+      "matched": 17,
+      "ordered": 3,
+      "replacements": 19
     },
     "blood": {
       "matched": 17,
@@ -24,9 +24,9 @@
     "phrases": 9,
     "tokens": 72,
     "previous": {
-      "matched": 6,
-      "ordered": 0,
-      "replacements": 2267
+      "matched": 72,
+      "ordered": 9,
+      "replacements": 6
     },
     "blood": {
       "matched": 72,
@@ -44,8 +44,8 @@
     "phrases": 9,
     "tokens": 87,
     "previous": {
-      "matched": 85,
-      "ordered": 6,
+      "matched": 86,
+      "ordered": 8,
       "replacements": 0
     },
     "blood": {

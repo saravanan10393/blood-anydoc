@@ -3,6 +3,17 @@ namespace pdf
 // Read only literal encoding assignments in the clear-text font header.
 // Never run PostScript or interpret the encrypted font program.
 priv fn glyph_value(name: str) -> str {
+    // Adobe glyph naming convention: the suffix after a period
+    // selects a stylistic alternate, not another Unicode character.
+    let raw = std.bytes.of_str(name)
+    let stop = std.bytes.find_byte(raw,0,raw.len(),'.')
+    if stop > 0 && stop < raw.len() {
+        return base_glyph(std.text.from_utf8_lossy(raw[..stop]))
+    }
+    base_glyph(name)
+}
+
+priv fn base_glyph(name: str) -> str {
     if name.len() == 1 {
         let c = name.byte(0)
         if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') { return name.clone() }
@@ -42,6 +53,8 @@ priv fn glyph_value(name: str) -> str {
         "zero" => "0", "one" => "1", "two" => "2", "three" => "3", "four" => "4",
         "five" => "5", "six" => "6", "seven" => "7", "eight" => "8", "nine" => "9",
         "ff" => "ff", "fi" => "fi", "fl" => "fl", "ffi" => "ffi", "ffl" => "ffl",
+        "emspace" => " ", "enspace" => " ", "thinspace" => " ",
+        "figurespace" => " ", "nonbreakingspace" => " ",
         "space" => " ", "comma" => ",", "period" => ".", "colon" => ":", "semicolon" => ";",
         "ampersand" => "&", "dollar" => "$", "percent" => "%", "sterling" => "£",
         "Euro" => "€", "minus" => "−", "hyphen" => "-", "endash" => "–", "emdash" => "—",

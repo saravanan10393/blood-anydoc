@@ -30,6 +30,13 @@ priv fn grid_group(runs: [pdf.Run], rows: [GridRow], mut result: std.bytes.Bytes
     let counts = [0u64;40]
     let size = runs[rows[0].begin].size
     if size < 3.0 || size > 64.0 { return false }
+    // A right-aligned column can move by several glyphs between
+    // integer and percent rows. Use ordinal positions only if every
+    // row has the same number of values and the x bands are disjoint.
+    let width = rows[0].values
+    let regular = width >= 2 && width <= 40
+    let minima = [1000000.0f64;40]
+    let maxima = [-1000000.0f64;40]
     let n = 0u64
     let labels = false
     let label_left = 1000000.0
@@ -41,11 +48,23 @@ priv fn grid_group(runs: [pdf.Run], rows: [GridRow], mut result: std.bytes.Bytes
     // counts above them. Increase tolerance only in widely spaced grids.
     let gap = 1000000.0
     for row in rows {
+        if row.values != width { regular = false }
+        let ordinal = 0u64
         let x = -1000000.0
         for i in row.begin..row.end {
             if !grid_value(runs[i].text) { continue }
             if runs[i].x-x < gap { gap = runs[i].x-x }
             x = runs[i].x
+            if regular {
+                if x < minima[ordinal] { minima[ordinal] = x }
+                if x > maxima[ordinal] { maxima[ordinal] = x }
+                ordinal += 1
+            }
+        }
+    }
+    if regular {
+        for k in 1..width {
+            if minima[k]-maxima[k-1] < size { regular = false }
         }
     }
     let radius = if gap >= 4.0*size { 2.1*size }
@@ -79,6 +98,13 @@ priv fn grid_group(runs: [pdf.Run], rows: [GridRow], mut result: std.bytes.Bytes
             }
             counts[j] += 1
             total += 1
+        }
+    }
+    if regular && reversed_labels >= 2 && n > width {
+        n = width
+        for k in 0..n {
+            anchors[k] = (minima[k]+maxima[k])*0.5
+            counts[k] = rows.len()
         }
     }
     if n < 2 || total < 8 || total*3 < n*rows.len() { return false }
@@ -153,6 +179,21 @@ priv fn grid_text(d: [u8], runs: [pdf.Run]) -> std.bytes.Bytes {
             if runs[b].text.contains("\n") || runs[b].text.contains("\t") { ok = false }
             b += 1
         }
+        // A wrapped stub painted after the values can continue below
+        // the row, before the next baseline's measure label.
+        if ok && b == a+1 && values == 0 && rows.len() > 0 && b < runs.len() {
+            let prev = rows[rows.len()-1]
+            if prev.values >= 2 && prev.end-prev.begin < 64 &&
+               prev.end-prev.begin == prev.values+2 && !grid_value(runs[a-1].text) &&
+               distance(runs[a-1].x,runs[a].x) < 1.5 &&
+               runs[prev.begin].x > runs[a].x+24.0 &&
+               distance(runs[prev.begin].x,runs[b].x) < 1.5 &&
+               distance(runs[a-1].y,runs[a].y) < 16.0 {
+                rows[rows.len()-1].end = b
+                a = b
+                continue
+            }
+        }
         if !ok || b-a > 64 || b-a > values+3 { values = 0 }
         rows.push(GridRow { begin: a, end: b, values })
         a = b
@@ -160,6 +201,19 @@ priv fn grid_text(d: [u8], runs: [pdf.Run]) -> std.bytes.Bytes {
     let start = 0u64
     let i = 0u64
     while i < rows.len() {
+        if rows[i].values == 0 && rows[i].end-rows[i].begin >= 3 {
+            let recovered = std.bytes.Bytes.new()
+            let next = header_grid(runs,rows,i,mut recovered)
+            if next > i {
+                let left = offsets[rows[i].begin]
+                result.push_bytes(d[start..left])
+                if left > 0 && d[left-1] != 10 { result.push_byte(10) }
+                result.push_bytes(recovered.view_of())
+                start = offsets[rows[next-1].end]
+                i = next
+                continue
+            }
+        }
         if rows[i].values < 2 { i += 1; continue }
         let j = i+1
         while j < rows.len() && rows[j].values > 0 &&
@@ -195,4 +249,58 @@ priv fn layout_with_runs(page: pdf.SpatialPage, d: [u8], mode: i32, json: bool, 
         }
     }
     render_page(d,mode,json,mut chunks,mut out)?
+}
+
+// Recover a first numeric column painted inside the label run. Require
+// a complete header, one intact row and matching x anchors in every row.
+// An isolated trailing number in a label is insufficient evidence.
+priv fn header_grid(runs: [pdf.Run], rows: [GridRow], i: u64, mut grid: std.bytes.Bytes) -> u64 {
+    let h = rows[i]
+    let w = h.end-h.begin
+    if w < 3 || w > 16 || h.values != 0 || i+3 >= rows.len() { return i }
+    for k in h.begin..h.end {
+        if runs[k].text.contains("\n") || runs[k].text.contains("\t") ||
+           (k > h.begin && runs[k].x < runs[k-1].x+20.0) { return i }
+    }
+    let j = i+1
+    let intact = false
+    let split = 0u64
+    let buf = std.bytes.Bytes.new()
+    while j < rows.len() && j-i <= 128 {
+        let row = rows[j]
+        let n = row.end-row.begin
+        if (n != w && n+1 != w) || row.values+1 != n ||
+           distance(runs[row.begin].x,runs[h.begin].x) > 3.0 ||
+           distance(runs[row.begin].y,runs[rows[j-1].begin].y) > 28.0 { break }
+        let ok = true
+        for k in 1..n {
+            if distance(runs[row.begin+k].x,runs[h.begin+w-n+k].x) > 4.0 ||
+               !grid_value(runs[row.begin+k].text) { ok = false }
+        }
+        if !ok { break }
+        let label = std.bytes.of_str(runs[row.begin].text)
+        if n < w {
+            let cut = label.len()
+            while cut > 0 && label[cut-1] != 32 { cut -= 1 }
+            if cut < 2 || !amount(label[cut..]) || amount(label[..cut-1]) { break }
+            buf.push_bytes(label[..cut-1])
+            buf.push_byte(9)
+            buf.push_bytes(label[cut..])
+            split += 1
+        } else {
+            intact = true
+            buf.push_bytes(label)
+        }
+        for k in 1..n { buf.push_byte(9); buf.push_str(runs[row.begin+k].text) }
+        buf.push_byte(10)
+        j += 1
+    }
+    if !intact || split < 2 { return i }
+    for k in h.begin..h.end {
+        if k > h.begin { grid.push_byte(9) }
+        grid.push_str(runs[k].text)
+    }
+    grid.push_byte(10)
+    grid.push_bytes(buf.view_of())
+    j
 }

@@ -407,3 +407,27 @@ assert.deepEqual(repeatedHeader[0][0],['','N.','Rate','CI','N.','Rate','CI'])
 const tracked=sample('BT /F1 10 Tf 10 700 Td (W) Tj 9.45 0 Td (e) Tj 8 0 Td (e) Tj ET',
   '<< /Type /Font /Subtype /TrueType /Encoding /WinAnsiEncoding /FirstChar 87 /Widths [944 0 0 0 0 0 0 0 0 0 0 0 0 0 444] >>')
 assert.equal(pdfPages(tracked).pages[0].text,'We e')
+
+// A stylistic suffix changes the font design, not the underlying glyph.
+const alternates = '<< /Type /Font /Subtype /Type1 /Encoding << /Differences [65 /three.tab /seven.tnum_lnum /D.alt /fi.alt /.notdef] >> >>'
+assert.equal(pdfPages(sample('BT /F1 12 Tf (ABCDE) Tj ET',alternates)).pages[0].text,'37Dfi�')
+const displaced='7 0 0 7 10 100 Tm <004603D6> Tj ET BT 7 0 0 7 8 101 Tm <012102CA005403CF0116> Tj'
+assert.ok(pdfPages(notoSubset(197067,displaced)).pages[0].text.endsWith('پ'))
+assert.ok(!pdfPages(notoSubset(197067,displaced.replace('8 101','8 70'))).pages[0].text.endsWith('پ'))
+const mergedLabels = sample('BT /F1 10 Tf '+[
+  [30,640,'Region'],[150,640,'Sales'],[250,640,'Returns'],
+  [30,622,'North 12'],[250,622,'3'],
+  [30,604,'South'],[150,604,'45'],[250,604,'7'],
+  [30,586,'West 96'],[250,586,'2']
+].map(([x,y,s])=>'1 0 0 1 '+x+' '+y+' Tm ('+s+') Tj').join(' ')+' ET')
+assert.deepEqual(pdfPages(mergedLabels,{layout:'auto'}).pages[0].tables[0],
+  [['Region','Sales','Returns'],['North','12','3'],['South','45','7'],['West','96','2']])
+assert.equal(pdfPages(mergedLabels,{layout:'auto'}).pages[0].text,pdfPages(mergedLabels).pages[0].text)
+const arabicTitles = unicodePage('ةسردم ةنيدم\nمدينة مدرسة')
+assert.equal(pdfPages(arabicTitles,{rtl:'auto'}).pages[0].text,'مدينة مدرسة\nمدينة مدرسة')
+const joinedUrdu = unicodePage('؟رھگےکنا')
+assert.equal(pdfPages(joinedUrdu,{rtl:'auto'}).pages[0].text,'ان کے گھر؟')
+assert.equal(pdfPages(joinedUrdu,{rtl:'preserve'}).pages[0].text,'؟رھگےکنا')
+const groupedAmounts=readTables('North\n14,900 1,350 0 16,250\nSouth\n1,800 2,700 0 4,500\nEast\n2,225 1,499 0 3,724')
+assert.deepEqual(groupedAmounts[0][1],['South','1,800','2,700','0','4,500'])
+console.log('Alternate glyphs, displaced marks, bidirectional headings and packed values passed.')

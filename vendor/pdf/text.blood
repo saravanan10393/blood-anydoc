@@ -1067,6 +1067,16 @@ priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind
         let code = if map.width == 1 { bytes.byte(i).to_u32() }
             else { std.bytes.load_u16_be(bytes.view_of(),2*i).to_u32() }
         if map.noto307 {
+            if i == 0 && out.len() == st.start && st.previous.pending_mark != 0 {
+                let before = st.previous
+                st.previous.pending_mark = 0
+                if before.valid && before.noto == res.active && !st.pos.flipped &&
+                   st.pos.valid && before.scale == st.pos.scale &&
+                   f64_abs(st.pos.y-before.y) < 0.92*before.scale &&
+                   f64_abs(st.pos.x-before.x) < 1.5*before.scale {
+                    st.displaced = before.pending_mark
+                }
+            }
             st.spacer = code >= 966 && code <= 985
             if !st.pos.flipped && out.len() == st.start { st.first_gid = code; st.pos.noto = res.active }
         }
@@ -1365,7 +1375,12 @@ priv fn dispatch_text_op(
         if st.pos.noto == 0 && st.nastaliq && res.active > 0 && res.active <= res.maps.len() && res.maps[res.active-1].noto307 {
             st.pos.noto = res.active
         }
-        if res.active >= STANDARD_METRICS && st.known_width && !st.stretched && st.measured > 0.0 {
+        // Use the embedded widths to recognize words split across BT/ET
+        // by clipping or style changes. Only trust a single baseline.
+        if (res.active >= STANDARD_METRICS || (res.active > 0 && res.active <= res.maps.len() &&
+           res.maps[res.active-1].width == 1 && !st.multiple && st.pos.scale > 1.0 &&
+           st.pos.uniform_scale && f64_abs(st.tracking) <= 0.1*st.font_size)) &&
+           st.known_width && !st.stretched && st.measured > 0.0 {
             st.pos.advance = st.measured*st.tm_scale
         }
         finish_run(mut st,mut out,at+2)

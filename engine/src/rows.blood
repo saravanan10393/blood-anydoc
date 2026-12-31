@@ -129,6 +129,24 @@ priv fn aligned_rows(d: [u8], mut out: std.bytes.Bytes) {
     while i < lines.len() {
         let line = lines[i]
         let j = i+1
+        // A short section stub between two equal-width financial
+        // blocks occupies column one. Keep all other columns empty.
+        if i >= 2 && i+2 < lines.len() && line.width == 1 && !line.digits &&
+           line.b > line.a && line.b-line.a <= 48 {
+            let w = lines[i-1].width
+            if w >= 7 && w <= 32 && lines[i-2].width == w && lines[i+1].width == w &&
+               lines[i+2].width == w && lines[i-1].digits && lines[i+1].digits &&
+               !lines[i-1].prose && !lines[i+1].prose {
+                let label = std.text.from_utf8_lossy(d[line.a..line.b]).trim()
+                if !label.is_empty() && !label.contains(".") && !label.contains(":") {
+                    out.push_str(label)
+                    for _c in 1..w { out.push_byte(9) }
+                    out.push_byte(10)
+                    i += 1
+                    continue
+                }
+            }
+        }
         let q = group_header(d,lines,i,mut out)
         if q == i { q = transpose_block(d,lines,i,mut out) }
         if q == i { q = sparse_series(d,lines,i,mut out) }

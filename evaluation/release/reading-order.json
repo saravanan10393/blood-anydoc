@@ -3,7 +3,7 @@
     "file": "KYR-with-ICE-2026-Arabic.pdf",
     "page": 1,
     "phrase": "اعرف حقوقك",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": true
   },
@@ -11,7 +11,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 1,
     "phrase": "کے حوالے سے اپنے",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -19,7 +19,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 1,
     "phrase": "حقوق جانیں",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -27,7 +27,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 2,
     "phrase": "اگر ICE میرے دروازے پر آئے تو",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -35,7 +35,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 2,
     "phrase": "میں کیا کر سکتا/ سکتی ہوں؟",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -43,7 +43,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 3,
     "phrase": "دروازہ کھولنے کی ضرورت نہیں ہے",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -51,7 +51,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 3,
     "phrase": "آپ کو خاموش رہنے کا حق حاصل ہے",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -59,7 +59,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 5,
     "phrase": "اگر ICE میرے گھر کے اندر آ جائے تو میں کیا کر سکتا/ سکتی ہوں؟",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -67,7 +67,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 8,
     "phrase": "ICE کسی بھی کام کی جگہ",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -75,7 +75,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 11,
     "phrase": "آپ کو وکیل سے بات کرنے کا حق حاصل ہے",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -83,7 +83,7 @@
     "file": "KYR-with-ICE-2026-Urdu.pdf",
     "page": 14,
     "phrase": "اپنے خاندان کا منصوبہ بنائیں",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -91,7 +91,7 @@
     "file": "Removal-Order-Arabic.pdf",
     "page": 1,
     "phrase": "هل لديك أمر ترحيل",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -99,7 +99,7 @@
     "file": "Removal-Order-Arabic.pdf",
     "page": 1,
     "phrase": "إليك كيفية التحقق من ذلك",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -107,7 +107,7 @@
     "file": "Sanctuary-City-Laws-2026-Urdu.pdf",
     "page": 1,
     "phrase": "نیو یارک سٹی میں",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": false
   },
@@ -115,7 +115,7 @@
     "file": "irs-ar.pdf",
     "page": 1,
     "phrase": "حقوقك",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": true
   },
@@ -123,7 +123,7 @@
     "file": "irs-ar.pdf",
     "page": 1,
     "phrase": "بصفتك دافع للضرائب",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": true
   },
@@ -131,7 +131,7 @@
     "file": "irs-ar.pdf",
     "page": 1,
     "phrase": "وثيقة حقوق دافع الضرائب",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": true
   },
@@ -139,7 +139,7 @@
     "file": "refugee_pack_farsi.pdf",
     "page": 1,
     "phrase": "بسته خوش آمدگویی",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": true
   },
@@ -147,7 +147,7 @@
     "file": "refugee_pack_farsi.pdf",
     "page": 1,
     "phrase": "راهنمای پناهندگان تازه وارد",
-    "baseline": false,
+    "baseline": true,
     "blood": true,
     "lite": true
   },

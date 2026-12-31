@@ -12,6 +12,8 @@ priv struct Baseline {
     valid: bool = false
     noto: u64 = 0
     dots: u32 = 0
+    pending_mark: u32 = 0
+    uniform_scale: bool = false
     flipped: bool = false
 }
 
@@ -70,6 +72,7 @@ priv fn mark_position(mut st: TextState, op: u8, operands: [ContentOp], length: 
             if v != 0.0 { st.multiple = true; return }
         }
         st.pos.flipped = h < 0.0
+        st.pos.uniform_scale = scale == h
         st.pos.scale = scale
         st.pos.x = x
         st.pos.y = y
@@ -89,6 +92,14 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
     // Some printers clip every Nastaliq component in a separate BT.
     // Pair adjacent components only inside one font and one baseline.
     if pos.valid && !pos.flipped && pos.noto != 0 && pos.scale > 1.0 && st.has_tm {
+        // A clip boundary can isolate a displaced dot mark from its
+        // NullMk placeholder. Carry only an otherwise empty mark run.
+        if a == end && st.displaced != 0 {
+            st.previous = pos
+            st.previous.pending_mark = st.displaced
+            st.has_on_line = false
+            return
+        }
         if a == end && !st.has_on_line { return }
         st.previous = pos
         st.previous.x = st.tm_x

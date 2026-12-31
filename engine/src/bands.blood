@@ -56,6 +56,46 @@ priv fn leader_row(d: [u8], mut out: std.bytes.Bytes) -> bool {
     true
 }
 
+// A producer may paint a label on one line, followed by a row of
+// amounts separated by a mixture of spaces and tabs. Only split when
+// several large values use explicit comma grouping, so spaces cannot
+// plausibly be grouping separators themselves.
+priv fn grouped_pair(d: [u8], a: u64, emit: bool, mut out: std.bytes.Bytes) -> (u64,u64) {
+    if a >= d.len() { return (a,0) }
+    let end = std.bytes.find_byte(d,a,d.len(),10)
+    if end == a || end-a > 96 || end+1 >= d.len() ||
+       std.bytes.find_byte(d,a,end,9) < end || amount(d[a..end]) { return (a,0) }
+    let b = std.bytes.find_byte(d,end+1,d.len(),10)
+    if b-end > 1024 || b-end < 16 { return (a,0) }
+    let p = end+1
+    let n = 0u64
+    let grouped = 0u64
+    if emit { out.push_bytes(d[a..end]) }
+    while p < b {
+        if d[p] == 32 || d[p] == 9 { p += 1; continue }
+        let left = p
+        let comma = false
+        let digits = 0u64
+        while p < b && d[p] != 32 && d[p] != 9 {
+            if d[p] == 44 && digits > 0 && digits <= 3 && (!comma || digits == 3) {
+                comma = true
+                digits = 0
+            } else if d[p] >= 48 && d[p] <= 57 { digits += 1 }
+            else { return (a,0) }
+            p += 1
+        }
+        if comma {
+            if digits != 3 { return (a,0) }
+            grouped += 1
+        }
+        if emit { out.push_byte(9); out.push_bytes(d[left..p]) }
+        n += 1
+    }
+    if grouped < 3 || n < 4 || n > 32 { return (a,0) }
+    if emit && b < d.len() { out.push_byte(10) }
+    (b+1,n)
+}
+
 priv fn table_bands(d: [u8]) -> std.bytes.Bytes {
     let out = std.bytes.Bytes.new()
     let a = 0u64
@@ -90,6 +130,20 @@ priv fn table_bands(d: [u8]) -> std.bytes.Bytes {
                     }
                     if b < d.len() { out.push_byte(10) }
                     a = b+1
+                }
+                continue
+            }
+        }
+        let (following,grouped) = grouped_pair(d,a,false,mut out)
+        if grouped > 0 {
+            let (last,second) = grouped_pair(d,following,false,mut out)
+            let (_,third) = grouped_pair(d,last,false,mut out)
+            if second == grouped && third == grouped {
+                while a < d.len() {
+                    let (b,w) = grouped_pair(d,a,false,mut out)
+                    if w != grouped { break }
+                    let _written = grouped_pair(d,a,true,mut out)
+                    a = b
                 }
                 continue
             }
@@ -133,7 +187,11 @@ priv fn packed_fields(d: [u8], a: u64) -> (u64,u64,u64) {
     if year {
         for c in d[a+1..space] { if c < 48 || c > 57 { year = false } }
     }
-    if (year || tab == b || (tab > a && d[tab-1] != 32)) && space > a && space+1 < tab && d[space+1] >= 48 && d[space+1] <= 57 {
+    // A producer can pad the first numeric cell before a tab.
+    // Count it only if the preceding label and a numeric suffix are
+    // present. The caller still requires three equal row widths.
+    let decimal = space < tab && std.bytes.find_byte(d,space,tab,46) < tab
+    if (year || decimal || tab == b || (tab > a && d[tab-1] != 32)) && space > a && space+1 < tab && d[space+1] >= 48 && d[space+1] <= 57 {
         tab = space
     }
     if tab <= a || tab == b || tab-a > 120 { return (b,b,0) }
