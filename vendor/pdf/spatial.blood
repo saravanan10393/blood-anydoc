@@ -118,32 +118,70 @@ priv fn graphics_between(stream: [u8], start: u64, end: u64, mut g: GraphicsStac
     if std.bytes.find_byte(stream,start,end,113) == end && std.bytes.find_byte(stream,start,end,81) == end &&
        std.bytes.find_byte(stream,start,end,66) == end && std.bytes.find(stream,start,end,"cm") == end { return }
     let lexer = Lexer.new(start,end)
-    let args = [0.0f64;6]
+    // Most operands belong to drawing commands. Record their spans
+    // and only decode coordinates when the operator is actually cm.
+    let starts = [0u64;6]
+    let ends = [0u64;6]
     let n = 0u64
-    loop {
-        let token = next_token(stream,mut lexer)?
-        if token.kind is .Eof { break }
-        if token.kind is .Int(v) && n < 6 { args[n] = v.to_f64(); n += 1; continue }
-        if token.kind is .Real && n < 6 { args[n] = parse_pdf_real(stream,token.start,token.end); n += 1; continue }
-        if token.kind is .Kw {
-            let op = stream[token.start..token.end]
-            if std.bytes.eq(op,"BI") { g.disabled = true; return }
-            if std.bytes.eq(op,"q") {
-                if g.saved.len() >= 128 { g.disabled = true; return }
-                g.saved.push(g.current)
-            } else if std.bytes.eq(op,"Q") {
-                g.current = g.saved.pop() catch { _ => { g.disabled = true; return } }
-            } else if std.bytes.eq(op,"cm") {
-                if n != 6 || args[1] != 0.0 || args[2] != 0.0 { g.current.valid = false }
-                g.current.x += g.current.sx*args[4]
-                g.current.y += g.current.sy*args[5]
-                g.current.sx *= args[0]
-                g.current.sy *= args[3]
-                if !(g.current.sx > 0.00001 && g.current.sx < 10000.0 &&
-                    f64_abs(g.current.sy) > 0.00001 && f64_abs(g.current.sy) < 10000.0 &&
-                    f64_abs(g.current.x) < 1000000.0 && f64_abs(g.current.y) < 1000000.0) {
-                    g.current.valid = false
-                }
+    while lexer.pos < end {
+        let a = skip_ws_at(stream,lexer.pos,end)
+        if a >= end { break }
+        let c = stream[a]
+        let b = a
+        let keyword = false
+        if (c >= 48 && c <= 57) || c == 45 || c == 43 || c == 46 {
+            if c == 45 || c == 43 { b += 1 }
+            let first = b
+            while b < end && stream[b] >= 48 && stream[b] <= 57 { b += 1 }
+            let digits = b-first
+            if b < end && stream[b] == 46 {
+                b += 1
+                let dot = b
+                while b < end && stream[b] >= 48 && stream[b] <= 57 { b += 1 }
+                digits += b-dot
+            }
+            if digits > 0 && digits <= 15 && (b == end || !is_pdf_regular(stream[b])) {
+                lexer.pos = b
+                if n < 6 { starts[n] = a; ends[n] = b; n += 1 } else { n = 0 }
+                continue
+            }
+        } else if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) {
+            b += 1
+            while b < end && is_pdf_regular(stream[b]) { b += 1 }
+            lexer.pos = b
+            keyword = true
+        }
+        if !keyword {
+            // The lexer owns strings, escapes, names and delimiters.
+            let token = next_token(stream,mut lexer)?
+            if token.kind is .Eof { break }
+            if (token.kind is .Int(_) || token.kind is .Real) && n < 6 {
+                starts[n] = token.start
+                ends[n] = token.end
+                n += 1
+                continue
+            }
+            n = 0
+            continue
+        }
+        if b-a == 2 && c == 66 && stream[a+1] == 73 { g.disabled = true; return }
+        if b-a == 1 && c == 113 {
+            if g.saved.len() >= 128 { g.disabled = true; return }
+            g.saved.push(g.current)
+        } else if b-a == 1 && c == 81 {
+            g.current = g.saved.pop() catch { _ => { g.disabled = true; return } }
+        } else if b-a == 2 && c == 99 && stream[a+1] == 109 {
+            let args = [0.0f64;6]
+            for i in 0..n { args[i] = parse_pdf_real(stream,starts[i],ends[i]) }
+            if n != 6 || args[1] != 0.0 || args[2] != 0.0 { g.current.valid = false }
+            g.current.x += g.current.sx*args[4]
+            g.current.y += g.current.sy*args[5]
+            g.current.sx *= args[0]
+            g.current.sy *= args[3]
+            if !(g.current.sx > 0.00001 && g.current.sx < 10000.0 &&
+                f64_abs(g.current.sy) > 0.00001 && f64_abs(g.current.sy) < 10000.0 &&
+                f64_abs(g.current.x) < 1000000.0 && f64_abs(g.current.y) < 1000000.0) {
+                g.current.valid = false
             }
         }
         n = 0

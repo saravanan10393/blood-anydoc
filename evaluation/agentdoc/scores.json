@@ -309,48 +309,48 @@
     },
     "paper-evsched.pdf": {
       "auto": {
-        "document_score": 0.9768,
+        "document_score": 0.9776,
         "order": 1.0,
         "sentences": 1.0,
         "table_cells_f1": 0.9174,
-        "text_f1": 0.9898
+        "text_f1": 0.9929
       },
       "raw": {
-        "document_score": 0.7099,
+        "document_score": 0.7107,
         "order": 1.0,
         "sentences": 0.8571428571428571,
         "table_cells_f1": 0.0,
-        "text_f1": 0.9826
+        "text_f1": 0.9858
       }
     },
     "paper-rankone.pdf": {
       "auto": {
-        "document_score": 0.9365,
+        "document_score": 0.9695,
         "order": 1.0,
         "sentences": 1.0,
-        "text_f1": 0.8095
+        "text_f1": 0.9086
       },
       "raw": {
-        "document_score": 0.8407,
+        "document_score": 0.8738,
         "order": 1.0,
         "sentences": 0.7142857142857143,
-        "text_f1": 0.8079
+        "text_f1": 0.907
       }
     },
     "paper-ulam.pdf": {
       "auto": {
-        "document_score": 0.9166,
+        "document_score": 0.9253,
         "order": 1.0,
         "sentences": 0.8571428571428571,
         "table_cells_f1": 0.8636,
-        "text_f1": 0.9457
+        "text_f1": 0.9804
       },
       "raw": {
-        "document_score": 0.6282,
+        "document_score": 0.6368,
         "order": 1.0,
         "sentences": 0.5714285714285714,
         "table_cells_f1": 0.0,
-        "text_f1": 0.9413
+        "text_f1": 0.9759
       }
     },
     "report-crs-dod-approps.pdf": {
@@ -530,18 +530,18 @@
     },
     "slides-nist-pqc-update.pdf": {
       "auto": {
-        "document_score": 0.9328,
+        "document_score": 0.9339,
         "order": 1.0,
         "sentences": 1.0,
         "table_cells_f1": 0.75,
-        "text_f1": 0.9811
+        "text_f1": 0.9858
       },
       "raw": {
-        "document_score": 0.7453,
+        "document_score": 0.7464,
         "order": 1.0,
         "sentences": 1.0,
         "table_cells_f1": 0.0,
-        "text_f1": 0.9811
+        "text_f1": 0.9858
       }
     },
     "twocol-bygpt5.pdf": {
@@ -562,36 +562,36 @@
     },
     "twocol-smile.pdf": {
       "auto": {
-        "document_score": 0.8308,
+        "document_score": 0.8346,
         "order": 0.7778,
         "sentences": 1.0,
         "table_cells_f1": 0.5926,
-        "text_f1": 0.9528
+        "text_f1": 0.9681
       },
       "raw": {
-        "document_score": 0.5775,
+        "document_score": 0.5812,
         "order": 0.6667,
         "sentences": 0.7142857142857143,
         "table_cells_f1": 0.0,
-        "text_f1": 0.9289
+        "text_f1": 0.9438
       }
     },
     "twocol-uscore.pdf": {
       "auto": {
-        "document_score": 0.972,
+        "document_score": 0.9721,
         "order": 1.0,
         "sentences": 1.0,
         "table_cells_f1": 0.9375,
-        "text_f1": 0.9506
+        "text_f1": 0.9507
       },
       "raw": {
-        "document_score": 0.6354,
+        "document_score": 0.6355,
         "order": 0.7778,
         "sentences": 0.8333333333333334,
         "table_cells_f1": 0.0,
-        "text_f1": 0.9306
+        "text_f1": 0.9307
       }
     }
   },
-  "wasm": "7464494a8b124666b656c2882e3cb261ae1afc581a8d5be097baacb490459ddf"
+  "wasm": "cea204834b86e386b0fa4cbba95174c2050f42a846f71ca0fc4d48270b8953e0"
 }

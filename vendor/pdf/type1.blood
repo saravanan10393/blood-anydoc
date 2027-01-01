@@ -125,3 +125,31 @@ priv fn ot1_map(offset: u64) -> FontMap {
     for j in 0..codes.len() { chars.insert(codes[j],replacements[j].clone()) }
     FontMap { offset, width: 1, chars: move chars }
 }
+
+// T1 (Cork) text encoding used by TeX DC and EC fonts. Explicit PDF
+// encoding and ToUnicode mappings take precedence over this fallback.
+priv fn cork_map(offset: u64) -> FontMap {
+    let chars = Map.new<u32,str>()
+    let low = ["`","´","ˆ","˜","¨","˝","˚","ˇ","˘","¯","˙","¸","˛","‚","‹","›",
+               "“","”","„","«","»","–","—","\u{200C}","‰","ı","ȷ","ff","fi","fl","ffi","ffl","␣"]
+    let middle = ["Ă","Ą","Ć","Č","Ď","Ě","Ę","Ğ","Ĺ","Ľ","Ł","Ń","Ň","Ŋ","Ő","Ŕ",
+                  "Ř","Ś","Š","Ş","Ť","Ţ","Ű","Ů","Ÿ","Ź","Ž","Ż","IJ","İ","đ","§",
+                  "ă","ą","ć","č","ď","ě","ę","ğ","ĺ","ľ","ł","ń","ň","ŋ","ő","ŕ",
+                  "ř","ś","š","ş","ť","ţ","ű","ů","ÿ","ź","ž","ż","ij","¡","¿","£"]
+    for i in 0..low.len() { chars.insert(i.to_u32(),low[i].clone()) }
+    for i in 0..middle.len() { chars.insert(i.to_u32()+128,middle[i].clone()) }
+    for i in 33u32..256 {
+        if i >= 128 && i < 192 { continue }
+        let buf = std.bytes.Bytes.new()
+        scalar(mut buf,i)
+        chars.insert(i,std.text.from_utf8_lossy(buf))
+    }
+    chars.insert(39,"’")
+    chars.insert(96,"‘")
+    chars.insert(127,"-")
+    chars.insert(215,"Œ")
+    chars.insert(223,"SS")
+    chars.insert(247,"œ")
+    chars.insert(255,"ß")
+    FontMap { offset, width: 1, chars: move chars }
+}

@@ -133,6 +133,8 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
         let tabular = (rows >= 3 && width >= 5 && prose == 0 && std.bytes.find(d,p,line.b,"\tYes\t") < line.b) || (rows >= 3 && numeric*2 >= rows) || (rows >= 2 && width >= 3 && numeric > 0 && prose == 0)
         // East Asian prose can have repeated tab stops around every
         // number. A digit in a sentence is weak evidence for a cell.
+        if mode == 1 && width >= 4 && rows >= 4 && numeric == 0 && prose == 0 &&
+           d[p] == 9 && d[line.b+1] > 32 { tabular = true }
         if mode == 1 && tabular && width <= 6 &&
            (std.bytes.find(d,p,line.b,"，") < line.b || std.bytes.find(d,p,line.b,"、") < line.b ||
             std.bytes.find(d,p,line.b,"。") < line.b) {

@@ -1,6 +1,6 @@
 # Blood AnyDoc accuracy assessment
 
-**Use with review.** The 99% general and RTL targets and 95% table recall target remain open. The parser uses Blood 0.0.28, zero Wasm imports and no OCR. Wasm shrank from 986,897 to 904,379 bytes relative to [b892b1d](https://github.com/saravanan10393/blood-anydoc/tree/b892b1d/evaluation/release). See [AgentDocBench](../agentdoc/README.md) for the separate automatic Markdown comparison. The build now uses `--opt s` with full LTO. The four-engine sample, Office timing and paired timing files here describe the earlier build.
+**Use with review.** The 99% general and RTL targets and 95% table recall target remain open. The parser uses Blood 0.0.28, zero Wasm imports and no OCR. Wasm shrank from 986,897 to 934,941 bytes relative to [b892b1d](https://github.com/saravanan10393/blood-anydoc/tree/b892b1d/evaluation/release). See [AgentDocBench](../agentdoc/README.md) for the separate automatic Markdown comparison. The build now uses `--opt s` with full LTO. The four-engine sample, Office timing and paired timing files here describe the earlier build.
 
 ## General text
 
@@ -8,14 +8,14 @@ The [first run](scores.csv) and [extension](extra/scores.csv) cover 15,032 uniqu
 
 | Metric | b892b1d | Candidate | LiteParse |
 | --- | ---: | ---: | ---: |
-| Recall | 98.04% | 98.34% | 98.60% |
-| Precision | 96.40% | 96.99% | 97.31% |
+| Recall | 98.04% | 98.84% | 98.60% |
+| Precision | 96.40% | 98.10% | 97.31% |
 | Empty results | 271 | 271 | 276 |
 | Errors | 0 | 0 | 0 |
 
-1,610 files gained 21,738 token matches in total. None lost matches. Across 14,754 nonempty pairs median page API time per PDF was 0.520 ms for Blood and 19.667 ms for LiteParse. Separate runs on shared hardware cannot establish a speedup. Run `python evaluation/release/combined.py` to pool the scores.
+Against b892b1d, 2,694 files gained matches and 25 lost matches, for a net gain of 57,800. Across 14,754 nonempty pairs median page API time per PDF was 0.589 ms for Blood and 19.667 ms for LiteParse. Separate runs on shared hardware cannot establish a speedup. Run `python evaluation/release/combined.py` to pool the scores.
 
-Compared with f47d703, isolated-letter spacing using standard PDF font advances recovered 11,677 more token matches in 217 files. No document lost matches. Alternating labels and amounts with aligned summaries recovered 53 additional correct pairs in one ICDAR document, with two additional false pairs. These improvements have limited coverage.
+Compared with 5475fc5, 2,090 files gained matches and 29 lost up to eight each, for a net gain of 36,062. Reaching 99% requires another 11,659 matches across 7,201,632 reference tokens. The reader recognizes TeX Cork encoding and uses glyph advances to keep superscripts and subscripts separate. Sparse headers and numeric columns recovered 273 more correct pairs across nine labeled PDFs. Table precision fell from 96.75% to 96.63%.
 
 ## Manually checked Urdu
 
@@ -23,10 +23,10 @@ Compared with f47d703, isolated-letter spacing using standard PDF font advances 
 
 | Metric | b892b1d | New Blood | LiteParse |
 | --- | ---: | ---: | ---: |
-| Tokens | 371/377 | 371/377 | 33/377 |
-| Complete passages | 46/50 | 46/50 | 0/50 |
+| Tokens | 371/377 | 375/377 | 33/377 |
+| Complete passages | 46/50 | 48/50 | 0/50 |
 
-The parser retains dot information across clipped text objects in Noto Nastaliq Urdu 3.007 and infers additional Urdu word boundaries in automatic mode. Spelling and joined words still account for misses.
+The parser retains dot information across clipped text objects in Noto Nastaliq Urdu 3.007 and infers additional Urdu word boundaries in automatic mode. On damaged pages, automatic visual reordering now infers spaces in joined place names using a small list generated from Unicode CLDR 48 by `tools/urdu_places.mjs`. These spaces are inferred. The two sets recovered 200/201 and 175/176 tokens, or 99.47% combined. Two passages still differ in spelling.
 
 ## Public RTL documents
 
@@ -40,9 +40,9 @@ The [separate reading-order check](reading-order.json) replaces those two labels
 
 ## Table structure
 
-Across 67 ICDAR PDFs, Blood detected tables in 59 and recovered 19,964 of 22,349 labeled adjacent-cell pairs, up from 19,825. Recall rose from 88.71% to 89.33%. Precision rose from 96.50% to 96.75% on 20,634 predictions. No labeled document lost correct pairs. The [scorer](../structure.py) excludes spanning and empty cells and pools tables per page.
+Across 67 ICDAR PDFs, Blood detected tables in 60 and recovered 20,237 of 22,349 labeled adjacent-cell pairs, up from 19,825. Recall rose from 88.71% to 90.55%. Precision rose from 96.50% to 96.63% on 20,943 predictions. No labeled document lost correct pairs. The [scorer](../structure.py) excludes spanning and empty cells and pools tables per page.
 
-Reaching 95% requires 1,268 more correct pairs. Of 2,385 misses, 1,672 had both sequences in text only, 263 had both cells found and 450 lacked a sequence in text. Two encrypted files in the separate 47-file split still fail. See [per-file results](structure.csv) and [diagnostics](structure.txt).
+Reaching 95% requires 995 more correct pairs. Of 2,112 misses, 1,432 had both sequences in text only, 232 had both cells found and 448 lacked a sequence in text. Two encrypted files in the separate 47-file split still fail. See [per-file results](structure.csv) and [diagnostics](structure.txt).
 
 ## Repeat the evaluation
 

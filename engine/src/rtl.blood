@@ -161,6 +161,7 @@ priv fn hebrew_final(cp: u32) -> bool {
 // only on cells with no local evidence. Track unshaped text separately.
 @derive(Copy)
 priv struct Evidence {
+    damaged: bool = false
     hebrew: bool = false
     shaped: bool = false
     plain: bool = false
@@ -272,7 +273,7 @@ priv fn page_evidence(d: [u8]) -> Evidence {
     // stronger evidence than a repeated ambiguous article.
     if endings >= 3 || (endings >= 2 && initial_finals == 3) { plain += endings }
     if endings <= -3 { plain += endings }
-    Evidence { hebrew: heb >= 2 || (heb >= 0 && heb_terminal > 0), shaped: ara >= 2, plain: plain > 0 }
+    Evidence { damaged: std.bytes.find(d,0,d.len(),"�") < d.len(), hebrew: heb >= 2 || (heb >= 0 && heb_terminal > 0), shaped: ara >= 2, plain: plain > 0 }
 }
 
 // order 0 auto, 1 preserve, 2 logical, 3 visual RTL, 4 visual LTR.
@@ -375,7 +376,7 @@ priv fn rtl_cell(d: [u8], order: i32, evidence: Evidence, mut report: OrderRepor
         if prefix > 0 && item.a == prefix { rtl_emit(d[..prefix],false,mut out) }
     }
     if order == 0 && std.bytes.find_byte(d,0,d.len(),219) < d.len() {
-        let normalized = urdu_boundaries(out.view_of()[begin..])
+        let normalized = urdu_boundaries(out.view_of()[begin..],evidence.damaged)
         if normalized.len() > 0 {
             out.resize(begin,0)
             out.push_bytes(normalized.view_of())
@@ -438,11 +439,27 @@ priv fn logical_pdf(text: str, order: i32, mut report: OrderReport) -> str fails
 // Bari yeh (U+06D2) ends an Urdu word. Some visual text runs omit
 // the following space. Restrict inference to automatic reordering,
 // with Urdu letters on both sides. Preserve source and explicit modes.
-priv fn urdu_boundaries(d: [u8]) -> std.bytes.Bytes {
+priv fn urdu_boundaries(d: [u8], repair: bool) -> std.bytes.Bytes {
     let out = std.bytes.Bytes.new()
     let start = 0u64
     let i = 0u64
     while i+4 <= d.len() {
+        // Match an entire visual-order token after reordering. Require
+        // whitespace boundaries and preserve every original letter.
+        if repair && (i == 0 || d[i-1] <= 32) && d[i] >= 216 && d[i] <= 219 {
+            let end = i
+            while end < d.len() && d[end] > 32 { end += 1 }
+            if end-i >= 12 && end-i <= 64 {
+                let cut = place_boundary(d[i..end])
+                if cut > 0 {
+                    out.push_bytes(d[start..i+cut])
+                    out.push_byte(32)
+                    start = i+cut
+                    i = end
+                    continue
+                }
+            }
+        }
         if d[i] == 219 && d[i+1] == 146 && i >= 2 && d[i-2] >= 216 && d[i-2] <= 219 {
             let (next,_) = rtl_decode(d,i+2)
             if (next >= 1569 && next <= 1594) || (next >= 1601 && next <= 1610) ||

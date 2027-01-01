@@ -232,7 +232,7 @@ priv fn grid_text(d: [u8], runs: [pdf.Run], offsets: [u64], projected: bool) -> 
             if projected {
                 if rows[i].end == rows[i].begin+1 { next = stacked_titles(d,runs,rows,offsets,i,mut recovered) }
                 if next == i { next = anchored_grid(runs,rows,i,mut recovered) }
-                if next == i { next = dense_grid(runs,rows,i,mut recovered) }
+                if next == i && rows[i].end-rows[i].begin >= 5 { next = dense_grid(runs,rows,i,mut recovered) }
                 if next == i && rows[i].end-rows[i].begin <= 4 && i+2 < rows.len() {
                     next = paired_fields(runs,rows,i,mut recovered)
                 }

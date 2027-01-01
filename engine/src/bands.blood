@@ -222,7 +222,16 @@ priv fn packed_fields(d: [u8], a: u64) -> (u64,u64,u64) {
     for c in d[a..tab] {
         if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { named = true }
     }
-    if !named && !(year && tab == space) { return (b,b,0) }
+    // A compact numeric interval is a common row label. Accept
+    // only two nonempty digit sequences joined by one hyphen.
+    let interval = false
+    if !named && tab == space && tab-a >= 3 && tab-a <= 11 {
+        for k in a..tab {
+            if d[k] == 45 && !interval && k > a && k+1 < tab { interval = true }
+            else if d[k] < 48 || d[k] > 57 { return (b,b,0) }
+        }
+    }
+    if !named && !interval && !(year && tab == space) { return (b,b,0) }
     // A three-digit group following a short integer in a tabbed
     // cell is often a thousands group. Preserve that cell boundary.
     let stop = std.bytes.find_byte(d,tab+1,b,9)
@@ -257,7 +266,7 @@ priv fn packed_fields(d: [u8], a: u64) -> (u64,u64,u64) {
             inside = true
         }
     }
-    (tab,b,if split && fields >= 3 && fields <= 32 { fields } else { 0u64 })
+    (tab,b,if split && (fields >= 3 || (interval && fields == 2)) && fields <= 32 { fields } else { 0u64 })
 }
 
 // A label followed by a vertical sequence of numeric values. Blank
@@ -274,9 +283,18 @@ priv fn stacked_row(d: [u8], a: u64, emit: bool, mut out: std.bytes.Bytes) -> (u
         if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { name = true }
     }
     if !name || std.bytes.eq(d[a..end],"NA") { return (a,0) }
-    if emit { out.push_bytes(d[a..end]) }
-    let n = 0u64
     let next = label+1
+    // A trailing blank may be a soft line wrap in the label. Only
+    // consume a continuation if it leads to a complete numeric column.
+    if end < label && next < d.len() && d[next] >= 97 && d[next] <= 122 {
+        let stop = std.bytes.find_byte(d,next,d.len(),10)
+        if stop-next < 96 && stop+1 < d.len() && d[stop+1] >= 48 && d[stop+1] <= 57 &&
+           std.bytes.find_byte(d,next,stop,9) == stop {
+            if emit { out.push_bytes(d[a..end]); out.push_byte(32); out.push_bytes(d[next..stop]) }
+            next = stop+1
+        } else if emit { out.push_bytes(d[a..end]) }
+    } else if emit { out.push_bytes(d[a..end]) }
+    let n = 0u64
     while next < d.len() && next-a < 1024 && n < 32 {
         let b = std.bytes.find_byte(d,next,d.len(),10)
         if b-next > 32 { break }

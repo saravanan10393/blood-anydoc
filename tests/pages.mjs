@@ -490,3 +490,41 @@ const scopedFonts=sample('BT /F1 12 Tf 30 700 Td <80> Tj ET q /Example Do Q BT /
   pairFont
 ],false,'',true)
 assert.equal(pdfPages(scopedFonts).pages[0].text.replace(/\s/g,''),'Ä€Ä')
+
+// Damaged, visually ordered Urdu can lose the spaces in place names.
+// Use a different CLDR entry from the human-reviewed documents.
+const cityVisual = [...'کوسٹاریکا'].reverse().join('')
+const placePage = unicodePage('�\n'+cityVisual+' ﺎﺒﺣﺮﻣ')
+assert.match(pdfPages(placePage,{rtl:'auto'}).pages[0].text,/کوسٹا ریکا/)
+assert.ok(pdfPages(placePage,{rtl:'preserve'}).pages[0].text.includes(cityVisual))
+assert.ok(!pdfPages(unicodePage(cityVisual+' ﺎﺒﺣﺮﻣ'),{rtl:'auto'}).pages[0].text.includes('کوسٹا ریکا'))
+const ecText=sample('BT /F1 11 Tf <6F1E6365> Tj ET',
+  '<< /Subtype /TrueType /BaseFont /ABCDEF+Dcr10 /FontDescriptor 6 0 R >>',['<< /Flags 4 >>'])
+assert.equal(pdfPages(ecText).pages[0].text,'office')
+const raised=(dy)=>sample('BT /F1 10 Tf 1 0 0 1 25 650 Tm (x) Tj /F1 7 Tf 5 '+dy+' Td (2) Tj ET')
+assert.equal(pdfPages(raised(3)).pages[0].text,'x2')
+assert.equal(pdfPages(raised(-12)).pages[0].text,'x\n2')
+const ranges='10-14 12,000 31.5\n15-19 15,000 45.5\n20-24 16,000 51.0'
+assert.deepEqual(readTables(ranges)[0][1],['15-19','15,000','45.5'])
+assert.deepEqual(readTables(ranges.split('\n').slice(0,2).join('\n')),[])
+const categories='Size\tType\tArea\nPears\tSmall\tGreen\tEast\nApples\tLarge\tRed\tNorth\nPlums\tSmall\tPurple\nLimes\tTiny\tGreen\tSouth'
+assert.deepEqual(readTables(categories)[0][0],['','Size','Type','Area'])
+assert.deepEqual(readTables(categories)[0][3],['Plums','Small','Purple',''])
+const rankings='A\t19\tD\t18\nB\t16\tE\t17\nC\t15\tF\t13\nG\t11 H\t9'
+assert.deepEqual(readTables(rankings)[0][3],['G','11','H','9'])
+// A tabbed top line spans two columns. Its wrapped last word anchors
+// the right edge, leaving room for missing values in either column.
+const splitYears=sample([
+  [140,700,'First'],[140,688,'year'],[240,700,'Second'],[240,688,'year'],
+  [340,700,'Total\\tLast'],[440,688,'year'],
+  [20,674,'Alpha'],[140,674,'1'],[340,674,'3'],[440,674,'4'],
+  [20,660,'Beta'],[240,660,'6'],[440,660,'8'],
+  [20,646,'Gamma'],[140,646,'9'],[240,646,'10'],[440,646,'12'],
+  [20,632,'Delta'],[240,632,'14'],[340,632,'15'],[440,632,'16']
+].map(([x,y,t])=>'BT /F1 10 Tf '+x+' '+y+' Td ('+t+') Tj ET').join('\n'))
+assert.deepEqual(pdfPages(splitYears,{layout:'auto'}).pages[0].tables[0],[
+  ['','First year','Second year','Total','Last year'],
+  ['Alpha','1','','3','4'],['Beta','','6','','8'],
+  ['Gamma','9','10','','12'],['Delta','','14','15','16']
+])
+console.log('Urdu spacing, Cork encoding, script positions, intervals, categories and sparse headers passed.')

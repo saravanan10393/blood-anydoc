@@ -148,7 +148,19 @@ priv fn aligned_rows(d: [u8], mut out: std.bytes.Bytes) {
                 }
             }
         }
-        let q = group_header(d,lines,i,mut out)
+        // A plain line can participate in a wrapped numeric label,
+        // but none of the field recognizers can consume it on its own.
+        if line.width == 1 {
+            let stop = wrapped_series(d,lines,i,mut out)
+            if stop == i { out.push_bytes(d[line.a..line.b]); stop += 1 }
+            if lines[stop-1].b < d.len() { out.push_byte(10) }
+            i = stop
+            continue
+        }
+        let q = period_groups(d,lines,i,mut out)
+        if q == i { q = group_header(d,lines,i,mut out) }
+        if q == i { q = category_grid(d,lines,i,mut out) }
+        if q == i { q = paired_series(d,lines,i,mut out) }
         if q == i { q = label_amounts(d,lines,i,mut out) }
         if q == i { q = transpose_block(d,lines,i,mut out) }
         if q == i { q = sparse_series(d,lines,i,mut out) }
@@ -445,4 +457,143 @@ priv fn label_amounts(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) 
     out.push_byte(10)
     out.push_bytes(d[last.a..last.b])
     j+1
+}
+
+// Side-by-side rankings repeat a label and a value for every group.
+// Trust the width only after three intact rows. A missing gutter
+// between groups must leave an amount followed by a nonnumeric label.
+priv fn paired_series(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let w = lines[i].width
+    if w < 4 || w > 16 || w%2 != 0 || (i > 0 && lines[i-1].width == w && lines[i-1].digits) || i+3 >= lines.len() || !lines[i].digits ||
+       lines[i+1].width != w || lines[i+2].width != w { return i }
+    let j = i
+    let buf = std.bytes.Bytes.new()
+    let repaired = false
+    while j < lines.len() && j-i < 256 {
+        let l = lines[j]
+        if !l.digits || l.b-l.a > 480 || l.width > w ||
+           (l.width != w && (j-i < 3 || l.width+2 < w)) { break }
+        let a = l.a
+        let c = 0u64
+        let before = buf.len()
+        if j > i { buf.push_byte(10) }
+        while a < l.b && c < w {
+            let b = std.bytes.find_byte(d,a,l.b,9)
+            let end = b
+            let number = amount(d[a..b])
+            if c%2 == 1 && !number && l.width+1 == w {
+                let split = std.bytes.find_byte(d,a,b,32)
+                if split > a && split+1 < b && amount(d[a..split]) && latin_word(d[split+1]) {
+                    number = true
+                    end = split
+                }
+            }
+            if a == end || number != (c%2 == 1) { break }
+            if c > 0 { buf.push_byte(9) }
+            buf.push_bytes(d[a..end])
+            a = end+1
+            c += 1
+        }
+        if a != l.b+1 || (c != w && c+2 != w) { buf.resize(before,0); break }
+        if c < w { buf.push_str("\t\t") }
+        if l.width != w { repaired = true }
+        j += 1
+    }
+    if !repaired { return i }
+    out.push_bytes(buf)
+    j
+}
+
+// A blank corner and short column headings can identify tables that
+// contain no numbers. Reject full prose, mixed widths and long fields.
+priv fn category_grid(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let h = lines[i]
+    let width = h.width+1
+    if h.digits || width < 4 || width > 12 || i+3 >= lines.len() ||
+       lines[i+1].width != width || lines[i+2].width != width { return i }
+    let j = i
+    let full = 0u64
+    while j < lines.len() && j-i < 128 {
+        let row = lines[j]
+        if row.digits || row.prose || row.width < width-1 || row.width > width || row.b-row.a > 192 { break }
+        let a = row.a
+        while a < row.b {
+            let b = std.bytes.find_byte(d,a,row.b,9)
+            if b == a || b-a > 40 || !latin_word(d[a]) { break }
+            a = b+1
+        }
+        if a != row.b+1 { break }
+        if row.width == width { full += 1 }
+        j += 1
+    }
+    if full < 3 || full*2 < j-i { return i }
+    out.push_byte(9)
+    for k in i..j {
+        let row = lines[k]
+        if k != i { out.push_byte(10) }
+        out.push_bytes(d[row.a..row.b])
+        if k != i && row.width < width { out.push_byte(9) }
+    }
+    j
+}
+
+// A spanning period may be painted after the detail rows, just
+// before their subtotal. Require three complete repetitions of the
+// same label sequence and distinct four-digit periods before moving it.
+priv fn period_groups(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let h = lines[i]
+    if h.width < 3 || h.width > 16 || h.digits || i+9 >= lines.len() ||
+       d[h.a] > 32 || lines[i+1].width+1 < h.width { return i }
+    let first = i+1
+    let period = first
+    while period < lines.len() && period-first < 10 && lines[period].width+1 >= h.width && lines[period].digits { period += 1 }
+    if period == first || period+1 >= lines.len() { return i }
+    let step = period-first+2
+    let a = first
+    let last = 0u64
+    while a+step <= lines.len() && a-first < 256 {
+        let yr = lines[a+step-2]
+        if yr.width != 1 || yr.b-yr.a < 4 || yr.b-yr.a > 6 { break }
+        let year = 0u64
+        for c in d[yr.a..yr.a+4] {
+            if c < 48 || c > 57 { return i }
+            year = year*10+(c-48).to_u64()
+        }
+        if year < 1000 || year > 2999 || year == last { break }
+        for c in d[yr.a+4..yr.b] { if c > 32 { return i } }
+        let ok = true
+        for k in 0..step {
+            if k == step-2 { continue }
+            let l = lines[a+k]
+            if !l.digits || l.width+1 < h.width || l.width > h.width || l.b-l.a > 320 { ok = false; break }
+            let r = lines[first+k]
+            let b = std.bytes.find_byte(d,l.a,l.b,if l.width == h.width { 9u8 } else { 32u8 })
+            let e = std.bytes.find_byte(d,r.a,r.b,if r.width == h.width { 9u8 } else { 32u8 })
+            let t = std.bytes.find_byte(d,b+1,l.b,9)
+            if b == l.a || b+1 >= t || !amount(d[b+1..t]) ||
+               !std.bytes.eq(d[l.a..b],d[r.a..e]) { ok = false; break }
+        }
+        if !ok { break }
+        last = year
+        a += step
+    }
+    if a-first < step*3 { return i }
+    out.push_byte(9)
+    out.push_bytes(d[h.a..h.b])
+    for k in first..a {
+        let index = (k-first)%step
+        if index == step-2 { continue }
+        out.push_byte(10)
+        if index == 0 {
+            let yr = lines[k+step-2]
+            out.push_bytes(d[yr.a..yr.a+4])
+        }
+        out.push_byte(9)
+        let l = lines[k]
+        let split = std.bytes.find_byte(d,l.a,l.b,if l.width == h.width { 9u8 } else { 32u8 })
+        out.push_bytes(d[l.a..split])
+        out.push_byte(9)
+        out.push_bytes(d[split+1..l.b])
+    }
+    a
 }

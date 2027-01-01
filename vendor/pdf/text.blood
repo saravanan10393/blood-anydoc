@@ -48,6 +48,7 @@ priv struct TextState {
     priv displaced: u32 = 0,
     priv first_gid: u32 = 0,
     priv shifted: bool = false,
+    priv painted_size: f64 = 0.0,
     priv spacer: bool = false,
     priv dots: u32 = 0,
     priv dot_end: u64 = 0,
@@ -623,25 +624,29 @@ priv fn select_font(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjI
         return
     }
     if text_entry(data, mut doc, mut res, font, "FontDescriptor")? is .Some(descriptor) {
-        // TeX Computer Modern Roman subsets retain OT1 slots when
+        // Recognized TeX text families retain OT1 or Cork slots when
         // the PDF omits both the Encoding and ToUnicode dictionaries.
         if enc is .None && text_entry(data,mut doc,mut res,font,"BaseFont")? is .Some(base) &&
            arena_get(doc.arena,base) is .Name(span) && span.len <= 32 {
             let label = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
             let name = std.bytes.of_str(label)
             let a = if name.len() > 7 && name[6] == 43 { 7u64 } else { 0u64 }
-            for prefix in ["CMR","Cmr","CMBX","Cmbx","CMTI","Cmti","CMSL","Cmsl","CMSS","Cmss","CMSSI","CMBXTI","CMCSC"] {
+            let cork = a+2 < name.len() && (name[a] == 68 || name[a] == 69 || name[a] == 100 || name[a] == 101) &&
+                       (name[a+1] == 99 || name[a+1] == 67)
+            if cork { a += 2 }
+            for prefix in ["r","R","bx","BX","ss","ssbx","ti","sl","rm","bxsl","CMR","Cmr","CMBX","Cmbx","CMTI","Cmti","CMSL","Cmsl","CMSS","Cmss","CMSSI","CMBXTI","CMCSC"] {
+                if cork == (prefix.byte(0) == 67) { continue }
                 let n = a+prefix.len()
-                if name.len() <= n || name.len() > n+2 || !std.bytes.eq(name[a..n],prefix) { continue }
+                if name.len() <= n || name.len() > n+(if cork { 4u64 } else { 2u64 }) || !std.bytes.eq(name[a..n],prefix) { continue }
                 let roman = true
                 for c in name[n..] { if c < 48 || c > 57 { roman = false } }
                 if roman {
-                    let offset = 17179869184u64
+                    let offset = if cork { 17179869185u64 } else { 17179869184u64 }
                     for i in 0..res.maps.len() {
                         if res.maps[i].offset == offset { res.active = i+1; return }
                     }
                     if res.maps.len() >= 128 { fail .LimitExceeded { what: "font count" } }
-                    res.maps.push(ot1_map(offset))
+                    if cork { res.maps.push(cork_map(offset)) } else { res.maps.push(ot1_map(offset)) }
                     res.active = res.maps.len()
                     return
                 }
@@ -810,6 +815,9 @@ priv fn extract_page_text(
     let marks = Actual {}
     let fonts = Vec.new<u64>()
     let graphics = GraphicsStack {}
+    if res.grid && res.spatial.runs.len() == 0 && stream.len() > 4096 {
+        res.spatial.runs.reserve(std.num.min<u64>(stream.len()/96,512))
+    }
     let transforms = res.grid && std.bytes.find(stream,0,stream.len(),"cm") < stream.len()
     let st = TextState { in_text: false, has_on_line: false, has_tm: false, tm_y: 0.0 }
     let arr_depth: u64 = 0; let arr_start: u64 = 0; let in_top_arr: bool = false
@@ -1106,6 +1114,7 @@ priv fn push_out_byte(mut out: std.bytes.Bytes, b: u8, max_out: u64) fails { Err
 
 @inline
 priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind: StrKind, start: u64, end: u64, mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
+    st.painted_size = st.font_size*st.tm_scale
     st.pos.face = if !st.stretched && (res.active == ROMAN_FACE || res.active == HELVETICA_FACE) { res.active } else { 0u64 }
     if res.active == 0 || (res.active > res.maps.len() && res.active < STANDARD_METRICS) { st.known_width = false }
     if res.active == 0 { emit_raw(stream,kind,start,end,mut out,max_out)?; return }
@@ -1298,6 +1307,28 @@ priv fn show_top_str(res: TextResources, stream: [u8], ops: [ContentOp], min_ops
     }
 }
 
+// A subscript or superscript uses a smaller font and starts near
+// the end of a base glyph. Prefer the measured advance over a guess,
+// especially when a variable or quantity occupies multiple letters.
+priv fn script_step(st: TextState, d: [u8], dx: f64, dy: f64, size: f64) -> bool {
+    let em = st.painted_size
+    if !st.has_on_line || st.stretched || !st.positioned || dx <= 0.0 ||
+       size <= 0.52*em || size >= 0.83*em || f64_abs(dy) < 0.12*em || f64_abs(dy) >= 0.8*size ||
+       d.len() <= st.anchor { return false }
+    // A raised marker following a long label is usually a footnote.
+    if d.len()-st.anchor > 3 && (dx > 3.0*em || dy > 0.0) { return false }
+    let last = d[d.len()-1]
+    let greek = d.len() >= st.anchor+2 && (d[d.len()-2] == 206 || d[d.len()-2] == 207)
+    if !greek && (last < 65 || last > 90) && (last < 97 || last > 122) &&
+       (last < 48 || last > 57) { return false }
+    let advance = st.measured*st.tm_scale
+    if advance > 0.0 && advance < 1000.0*em {
+        return dx-advance >= -0.14*em && dx-advance <= 0.15*size
+    }
+    d.len()-st.anchor == (if greek { 2u64 } else { 1u64 }) &&
+        dx >= 0.18*em && dx <= 1.02*em
+}
+
 @inline(always)
 priv fn dispatch_text_op(
     mut res: TextResources,
@@ -1395,7 +1426,7 @@ priv fn dispatch_text_op(
                     }
                     if single { st.singles += 1 } else { st.singles = 0 }
                     if f64_abs(ty) > 0.1 {
-                        if st.has_on_line {
+                        if st.has_on_line && !script_step(st,out.view_of(),tx*st.tm_scale,ty*st.tm_scale,st.font_size*st.tm_scale) {
                             push_out_byte(mut out, '\n', max_out)?
                             st.has_on_line = false
                         }
@@ -1423,7 +1454,7 @@ priv fn dispatch_text_op(
                             push_out_byte(mut out,9,max_out)?
                         } else if measured {
                             if residual > 0.16*st.font_size && last > 32 { push_out_byte(mut out,32,max_out)? }
-                        } else if !advance && last != ' ' && last != '\n' && !(count >= 2 && st.tm_scale > 1.0 && residual < 0.13*st.font_size) {
+                        } else if !advance && last != ' ' && last != '\n' && !(st.tm_scale > 1.0 && residual < 0.13*st.font_size && (count >= 2 || (count == 1 && ((last >= 66 && last <= 90 && last != 73) || (last >= 98 && last <= 122))))) {
                             push_out_byte(mut out, ' ', max_out)?
                         }
                     }
@@ -1448,6 +1479,8 @@ priv fn dispatch_text_op(
                         overprint = (lead == 217 && trail >= 139 && trail <= 159) ||
                                     (lead == 214 && trail >= 176 && trail <= 189)
                     }
+                    if st.has_tm && st.has_on_line && ops[ops.len()-6] is .Num(scale) && ops[ops.len()-2] is .Num(x) &&
+                       script_step(st,out.view_of(),x-st.tm_x,f-st.tm_y,st.font_size*scale) { overprint = true }
                     if !overprint && st.has_tm && f64_abs(f - st.tm_y) > 0.5 && st.has_on_line {
                         push_out_byte(mut out, '\n', max_out)?
                         st.has_on_line = false
