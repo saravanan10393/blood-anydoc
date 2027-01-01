@@ -69,6 +69,11 @@ priv fn quality(d: [u8], mut out: std.bytes.Bytes) {
 priv fn render_page(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
     if mode != 2 && (std.bytes.find_byte(d,0,d.len(),10) < d.len() || std.bytes.find_byte(d,0,d.len(),9) < d.len() || std.bytes.find(d,0,d.len(),"....") < d.len()) {
         let joined = table_bands(d)
+        // Only gutters can produce a grid or a column block.
+        if std.bytes.find_byte(joined,0,joined.len(),9) == joined.len() {
+            render_bands(joined,mode,json,mut chunks,mut out)?
+            return
+        }
         let aligned = std.bytes.Bytes.new()
         aligned_rows(joined,mut aligned)
         render_bands(aligned,mode,json,mut chunks,mut out)?
@@ -77,6 +82,7 @@ priv fn render_page(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut 
 
 priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
     let md = std.bytes.Bytes.new()
+    md.reserve(std.num.min<u64>(d.len(),65536))
     let p = 0u64
     let tables = 0u64
     let columns = 0u64
@@ -85,6 +91,17 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
         out.push_str(",\"tables\":[")
     }
     while p < d.len() {
+        // Copy uninterrupted prose in one slice, up to the first
+        // line containing a gutter. Each byte is scanned at most twice.
+        let tab = std.bytes.find_byte(d,p,d.len(),9)
+        if tab == d.len() {
+            layout_guard(out.len()+md.len()+d.len()-p)?
+            md.push_bytes(d[p..])
+            break
+        }
+        let first = tab
+        while first > p && d[first-1] != 10 { first -= 1 }
+        if first > p { md.push_bytes(d[p..first]); p = first }
         let line = measure_line(d,p)
         let width = line.width
         let end = line.b+1

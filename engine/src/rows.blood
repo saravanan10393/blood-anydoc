@@ -118,6 +118,7 @@ priv fn survey(d: [u8], lines: [Line], i: u64, mut result: std.bytes.Bytes) -> u
 
 priv fn aligned_rows(d: [u8], mut out: std.bytes.Bytes) {
     let lines = Vec.new<Line>()
+    lines.reserve(std.num.min<u64>(d.len()/32+1,512))
     let a = 0u64
     while a < d.len() {
         if lines.len() >= 4096 { out.push_bytes(d); return }
@@ -148,6 +149,7 @@ priv fn aligned_rows(d: [u8], mut out: std.bytes.Bytes) {
             }
         }
         let q = group_header(d,lines,i,mut out)
+        if q == i { q = label_amounts(d,lines,i,mut out) }
         if q == i { q = transpose_block(d,lines,i,mut out) }
         if q == i { q = sparse_series(d,lines,i,mut out) }
         if q == i { q = wrapped_series(d,lines,i,mut out) }
@@ -399,4 +401,45 @@ priv fn group_header(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -
         for _c in 1..width { out.push_byte(9) }
     }
     j
+}
+
+// A two-column heading followed by alternating labels and amounts.
+// Require repeated complete pairs and a final aligned summary row.
+// Wrapped label lines stay in their original order within the cell.
+priv fn label_amounts(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let h = lines[i]
+    if h.width != 2 || h.digits || h.b-h.a > 128 || i+7 >= lines.len() || lines[i+1].width != 1 { return i }
+    let j = i+1
+    let labels = 0u64
+    let pairs = 0u64
+    while j < lines.len() && j-i <= 256 && lines[j].width == 1 {
+        let l = lines[j]
+        if l.a == l.b || l.b-l.a > 180 { return i }
+        if l.digits && amount(d[l.a..l.b]) {
+            if labels == 0 || l.b-l.a > 24 { return i }
+            labels = 0
+            pairs += 1
+        } else {
+            labels += 1
+            if labels > 8 { return i }
+        }
+        j += 1
+    }
+    if pairs < 3 || labels != 0 || j >= lines.len() || lines[j].width != 2 || !lines[j].digits { return i }
+    let last = lines[j]
+    let t = std.bytes.find_byte(d,last.a,last.b,9)
+    if t == last.a || !amount(d[t+1..last.b]) { return i }
+    out.push_bytes(d[h.a..h.b])
+    let separator = 10u8
+    for k in i+1..j {
+        let l = lines[k]
+        let value = d[l.a..l.b]
+        let numeric = l.digits && amount(value)
+        out.push_byte(if numeric { 9u8 } else { separator })
+        out.push_bytes(value)
+        separator = if numeric { 10u8 } else { 32u8 }
+    }
+    out.push_byte(10)
+    out.push_bytes(d[last.a..last.b])
+    j+1
 }

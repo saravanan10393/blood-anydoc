@@ -1,6 +1,6 @@
 # Blood AnyDoc accuracy assessment
 
-**Use with review.** The 99% general and RTL targets and 95% table recall target remain open. The parser uses Blood 0.0.28, zero Wasm imports and no OCR. Wasm shrank from 986,897 to 894,817 bytes relative to [b892b1d](https://github.com/saravanan10393/blood-anydoc/tree/b892b1d/evaluation/release). See [AgentDocBench](../agentdoc/README.md) for the separate automatic Markdown comparison. The build now uses `--opt s` with full LTO. The four-engine sample, Office timing and paired timing files here describe the earlier build.
+**Use with review.** The 99% general and RTL targets and 95% table recall target remain open. The parser uses Blood 0.0.28, zero Wasm imports and no OCR. Wasm shrank from 986,897 to 904,379 bytes relative to [b892b1d](https://github.com/saravanan10393/blood-anydoc/tree/b892b1d/evaluation/release). See [AgentDocBench](../agentdoc/README.md) for the separate automatic Markdown comparison. The build now uses `--opt s` with full LTO. The four-engine sample, Office timing and paired timing files here describe the earlier build.
 
 ## General text
 
@@ -8,12 +8,14 @@ The [first run](scores.csv) and [extension](extra/scores.csv) cover 15,032 uniqu
 
 | Metric | b892b1d | Candidate | LiteParse |
 | --- | ---: | ---: | ---: |
-| Recall | 98.04% | 98.18% | 98.60% |
-| Precision | 96.40% | 96.67% | 97.31% |
+| Recall | 98.04% | 98.34% | 98.60% |
+| Precision | 96.40% | 96.99% | 97.31% |
 | Empty results | 271 | 271 | 276 |
 | Errors | 0 | 0 | 0 |
 
-1,393 files gained 10,061 token matches in total. None lost matches. Across 14,754 nonempty pairs median page API time per PDF was 0.590 ms for Blood and 19.667 ms for LiteParse. Separate runs on shared hardware cannot establish a speedup. Run `python evaluation/release/combined.py` to pool the scores.
+1,610 files gained 21,738 token matches in total. None lost matches. Across 14,754 nonempty pairs median page API time per PDF was 0.520 ms for Blood and 19.667 ms for LiteParse. Separate runs on shared hardware cannot establish a speedup. Run `python evaluation/release/combined.py` to pool the scores.
+
+Compared with f47d703, isolated-letter spacing using standard PDF font advances recovered 11,677 more token matches in 217 files. No document lost matches. Alternating labels and amounts with aligned summaries recovered 53 additional correct pairs in one ICDAR document, with two additional false pairs. These improvements have limited coverage.
 
 ## Manually checked Urdu
 
@@ -38,9 +40,9 @@ The [separate reading-order check](reading-order.json) replaces those two labels
 
 ## Table structure
 
-Across 67 ICDAR PDFs, Blood detected tables in 59 and recovered 19,911 of 22,349 labeled adjacent-cell pairs, up from 19,825. Recall rose from 88.71% to 89.09%. Precision rose from 96.50% to 96.75% on 20,579 predictions. No labeled document lost correct pairs. The [scorer](../structure.py) excludes spanning and empty cells and pools tables per page.
+Across 67 ICDAR PDFs, Blood detected tables in 59 and recovered 19,964 of 22,349 labeled adjacent-cell pairs, up from 19,825. Recall rose from 88.71% to 89.33%. Precision rose from 96.50% to 96.75% on 20,634 predictions. No labeled document lost correct pairs. The [scorer](../structure.py) excludes spanning and empty cells and pools tables per page.
 
-Reaching 95% requires 1,321 more correct pairs. Of 2,438 misses, 1,725 had both sequences in text only, 263 had both cells found and 450 lacked a sequence in text. Two encrypted files in the separate 47-file split still fail. See [per-file results](structure.csv) and [diagnostics](structure.txt).
+Reaching 95% requires 1,268 more correct pairs. Of 2,385 misses, 1,672 had both sequences in text only, 263 had both cells found and 450 lacked a sequence in text. Two encrypted files in the separate 47-file split still fail. See [per-file results](structure.csv) and [diagnostics](structure.txt).
 
 ## Repeat the evaluation
 

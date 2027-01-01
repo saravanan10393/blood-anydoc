@@ -4,23 +4,27 @@ namespace anydoc
 // a label when at least three alternating pairs agree on the numeric grid.
 priv fn numeric_pair(d: [u8], a: u64) -> (u64,u64,u64) {
     if a >= d.len() { return (a,a,0) }
-    let label = measure_line(d,a)
-    if label.width != 1 || label.b == a || label.b-a > 120 || label.b+1 >= d.len() { return (a,a,0) }
+    // This recognizer only needs one named stub and a tab count.
+    // Avoid measuring prose and word counts for both lines.
+    let b = std.bytes.find_byte(d,a,d.len(),10)
+    if b == a || b-a > 120 || b+1 >= d.len() { return (a,a,0) }
+    let end = std.bytes.find_byte(d,b+1,d.len(),10)
+    if std.bytes.find_byte(d,b+1,end,9) == end { return (a,a,0) }
     let named = false
-    for c in d[a..label.b] {
-        if c >= 128 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) { named = true }
+    for c in d[a..b] {
+        if c == 9 { return (a,a,0) }
+        if c >= 128 || latin_word(c) { named = true }
     }
     if !named { return (a,a,0) }
-    let row = measure_line(d,label.b+1)
-    if row.width < 3 || row.width > 63 || !row.digits { return (a,a,0) }
+    let width = 1u64
     let numbers = 0u64
     let number = false
-    for c in d[row.a..row.b] {
-        if c == 9 { number = false }
+    for c in d[b+1..end] {
+        if c == 9 { number = false; width += 1 }
         if !number && c >= 48 && c <= 57 { numbers += 1; number = true }
     }
-    if numbers*2 < row.width { return (a,a,0) }
-    (label.b,row.b+1,row.width)
+    if width < 3 || width > 63 || numbers*2 < width { return (a,a,0) }
+    (b,end+1,width)
 }
 
 // A numeric leader row has one stub and at least three numeric fields.
@@ -102,6 +106,7 @@ priv fn grouped_pair(d: [u8], a: u64, emit: bool, mut out: std.bytes.Bytes) -> (
 
 priv fn table_bands(d: [u8]) -> std.bytes.Bytes {
     let out = std.bytes.Bytes.new()
+    out.reserve(std.num.min<u64>(d.len(),65536))
     let a = 0u64
     while a < d.len() {
         let (next_row,values) = stacked_row(d,a,false,mut out)

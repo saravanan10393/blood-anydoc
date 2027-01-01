@@ -38,7 +38,7 @@ priv fn position_run(mut res: TextResources, st: TextState, d: [u8]) {
     let text = std.text.from_utf8_lossy(d[st.anchor..]).trim()
     if text.is_empty() { return }
     let chars = 0u64
-    for c in std.bytes.of_str(text) { if (c & 192) != 128 { chars += 1 } }
+    for i in 0..text.len() { if (text.byte(i) & 192) != 128 { chars += 1 } }
     res.positions_left -= 1
     let measured = if st.known_width && !st.stretched && st.measured > 0.0 {
         st.measured*st.tm_scale

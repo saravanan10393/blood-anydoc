@@ -39,21 +39,23 @@ The [timing replay](timings.csv) measured 140 calls per engine using resident by
 
 | Engine | Median ms per digital PDF |
 | --- | ---: |
-| Blood b892b1d raw (previous default) | 6.497 |
-| Blood b892b1d auto | 9.503 |
-| Blood fb6d217 auto | 12.107 |
-| Blood candidate raw | 5.486 |
-| Blood candidate auto (new default) | 10.343 |
-| Shift Labs Markit 0.8.1 | 19.064 |
-| Everruns Markkit 0.4.0 | 190.031 |
+| Blood b892b1d raw (previous default) | 5.976 |
+| Blood b892b1d auto | 8.576 |
+| Blood fb6d217 auto | 11.077 |
+| Blood candidate raw | 4.875 |
+| Blood candidate auto (new default) | 8.277 |
+| Shift Labs Markit 0.8.1 | 17.226 |
+| Everruns Markkit 0.4.0 | 164.333 |
 
-At the median, automatic layout took 14.6% less time than fb6d217 and 8.8% more than b892b1d auto. The default changed from raw to automatic Markdown and took 59.2% longer than b892b1d raw. Raw extraction improved by 15.6%. Blood auto had a lower per-file median than Markkit on all 20 PDFs. These are shared-host measurements of published dependency builds. The screenshot used small fixtures and a separate Markkit O3 build.
+Automatic layout used 3.5% less median time than b892b1d auto and 25.3% less than fb6d217 auto. The previous f47d703 replay showed an 8.8% slowdown against b892b1d auto. This run used the same comparison protocol and fresh timings for every engine. The margin is small on shared hardware. Automatic layout beat b892b1d auto on 14 of 20 per-file medians and four of seven round medians. The default changed from raw to automatic Markdown and took 38.5% longer than b892b1d raw. Explicit raw extraction improved by 18.4%. Blood auto had a lower per-file median than Markkit on all 20 PDFs. The screenshot used small fixtures and a separate Markkit O3 build.
+
+The reader caches resolved font identifiers by resource dictionary and exact short name, including inside nested forms. It copies prose around table regions in spans and keeps the full row analysis for pages with gutters. These changes avoid repeated resource lookups and line scans. The PDF decoder uses standard font widths for adjacent isolated Latin letters in Times-Roman and Helvetica when explicit widths are absent.
 
 ### Fixture timing
 
 ![Quality and time per call for 13 formats](benchmark.png)
 
-The [Everruns harness results](fixtures.json) contain 57 fixtures. On the 23 timed by all three engines, the geometric means were 43.59 μs for Blood, 257.06 μs for Markkit and 331.78 μs for AnyDoc. On the 24 shared by Blood and Markkit alone the means were 42.04 and 255.16 μs. Only text.pdf counts toward three-way PDF timing. The mixed PDF needed OCR in AnyDoc, and no engine returned a timing on the scanned PDF. Several features are disabled in the published Markkit Wasm. The chart uses two-way timings where Markkit is unavailable and excludes XLSB from the format rows because it lacks a corresponding quality benchmark. Output lengths vary by engine.
+The [Everruns harness results](fixtures.json) contain 57 fixtures. On the 23 timed by all three engines, the geometric means were 45.09 μs for Blood, 260.16 μs for Markkit and 336.52 μs for AnyDoc. On the 24 shared by Blood and Markkit alone the means were 43.07 and 256.38 μs. Only text.pdf counts toward three-way PDF timing. The mixed PDF needed OCR in AnyDoc, and no engine returned a timing on the scanned PDF. Several features are disabled in the published Markkit Wasm. The chart uses two-way timings where Markkit is unavailable and excludes XLSB from the format rows because it lacks a corresponding quality benchmark. Output lengths vary by engine.
 
 Regenerate the chart with Matplotlib using `python evaluation/agentdoc/chart.py`. The reference screenshot used a different fixture set and an optimized Markkit build. These timing estimates cannot be compared directly with its numbers.
 
@@ -81,4 +83,4 @@ node mk/scripts/compare_blood_anydoc.mjs --blood "$repo" --anydoc "$repo/node_mo
 
 CI checks each document score, allows .005 variation for LibreOffice exports and enforces the decimal 1 MB Wasm limit. Review per-document changes before deliberately updating the snapshot with `--record`. The scorer and timing dependencies are evaluation-only.
 
-Run `python evaluation/agentdoc/summary.py` to check recorded quality and timing consistency. The timing CSV uses `prior` for fb6d217, `old` and `oldraw` for b892b1d, and `auto` and `blood` for candidate auto and raw. The optional `--release` speed check flags slower medians against earlier versions and defaults. It fails for the b892b1d automatic and default comparisons. Use the separate production check in the [release assessment](../release/README.md) for accuracy.
+Run `python evaluation/agentdoc/summary.py` to check recorded quality and timing consistency. The timing CSV uses `prior` for fb6d217, `old` and `oldraw` for b892b1d, and `auto` and `blood` for candidate auto and raw. The optional `--release` speed check flags slower medians against earlier versions and defaults. It fails for the changed default against b892b1d raw. Use the separate production check in the [release assessment](../release/README.md) for accuracy.

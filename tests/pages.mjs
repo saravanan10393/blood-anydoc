@@ -468,3 +468,25 @@ assert.deepEqual(pdfPages(headers,{layout:'auto'}).pages[0].tables[0][0],['','Fi
 const compounds=textLines(['Online instructions','On line 4','Enter on line 7','Read each line'])
 assert.match(toMarkdownBytes(compounds),/On line 4/)
 assert.match(toMarkdownBytes(textLines(['off schedule','number of f entries','use of f'])),/of f entries/)
+
+// Two-column summaries can alternate wrapped labels and numeric lines.
+const summaryRows='Category\tCount\nNorth\nDistrict\n100\nSouth\n200\nWest\n50\nTotal\t350'
+assert.deepEqual(readTables(summaryRows),[[['Category','Count'],['North District','100'],
+  ['South','200'],['West','50'],['Total','350']]])
+assert.deepEqual(readTables(summaryRows.split('\nTotal')[0]),[])
+// Isolated letters at their standard advances, followed by a real space.
+const pairFont='<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>'
+const isolatedLetters=(gap,scale=100)=>sample(['o','f','a'].map((c,i)=>
+  'BT /F1 10 Tf '+scale+' Tz 1 0 0 1 '+[20,20+gap,34][i]+' 650 Tm ('+c+') Tj ET').join('\n'),pairFont)
+assert.equal(pdfPages(isolatedLetters(5)).pages[0].text,'of a')
+assert.equal(pdfPages(isolatedLetters(8)).pages[0].text,'o f a')
+assert.equal(pdfPages(isolatedLetters(5,130)).pages[0].text,'o f a')
+
+// Resource names are local to a dictionary. The same /F1 name denotes
+// two encodings before, inside and after a nested form.
+const innerText='BT /F1 12 Tf 30 600 Td <80> Tj ET'
+const scopedFonts=sample('BT /F1 12 Tf 30 700 Td <80> Tj ET q /Example Do Q BT /F1 12 Tf 30 500 Td <80> Tj ET',mac,[
+  '<< /Type /XObject /Subtype /Form /BBox [0 0 500 700] /Resources << /Font << /F1 7 0 R >> >> /Length '+innerText.length+' >>\nstream\n'+innerText+'\nendstream',
+  pairFont
+],false,'',true)
+assert.equal(pdfPages(scopedFonts).pages[0].text.replace(/\s/g,''),'Ä€Ä')

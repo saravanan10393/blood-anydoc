@@ -11,11 +11,14 @@ priv struct GridRow {
 }
 
 priv fn grid_value(text: str) -> bool {
-    if text == "－" || text == "*" || text == "**" || text == "NA" || text == "N/A" || text == "—" || text == ".." { return true }
-    let d = std.bytes.of_str(text)
-    if d.len() == 0 || d.len() > 28 { return false }
+    if text.len() == 0 || text.len() > 28 { return false }
+    if text.byte(0) >= 128 { return text == "－" || text == "—" }
+    if text.byte(0) == 78 { return text == "NA" || text == "N/A" }
+    if text.byte(0) == 42 && (text.len() == 1 || (text.len() == 2 && text.byte(1) == 42)) { return true }
+    if text.byte(0) == 46 && text.len() == 2 && text.byte(1) == 46 { return true }
     let digit = false
-    for c in d {
+    for i in 0..text.len() {
+        let c = text.byte(i)
         if c >= 48 && c <= 57 { digit = true }
         else if c != 42 && c != 46 && c != 44 && c != 40 && c != 41 && c != 45 && c != 37 && c != 43 { return false }
     }
@@ -152,11 +155,13 @@ priv fn grid_group(runs: [pdf.Run], rows: [GridRow], mut result: std.bytes.Bytes
 
 priv fn trace_offsets(d: [u8], runs: [pdf.Run]) -> Vec<u64> {
     let offsets = Vec.new<u64>()
+    offsets.reserve(runs.len()+1)
     let p = 0u64
     for r in runs {
         while p < d.len() && d[p] <= 32 { p += 1 }
         offsets.push(p)
-        for c in std.bytes.of_str(r.text) {
+        for k in 0..r.text.len() {
+            let c = r.text.byte(k)
             if c <= 32 { continue }
             while p < d.len() && d[p] <= 32 { p += 1 }
             if p == d.len() || c != d[p] { return [] }
@@ -183,6 +188,7 @@ priv fn grid_text(d: [u8], runs: [pdf.Run], offsets: [u64], projected: bool) -> 
         }
     }
     let rows = Vec.new<GridRow>()
+    rows.reserve(std.num.min<u64>(runs.len(),512))
     let a = 0u64
     while a < runs.len() {
         let b = a

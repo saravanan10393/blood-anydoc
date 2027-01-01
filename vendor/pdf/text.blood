@@ -318,6 +318,8 @@ pub fn extract_spatial(data: [u8], mut doc: Doc, pages: [PageInfo],
     }
 }
 
+priv const ROMAN_FACE: u64 = 4294967289
+priv const HELVETICA_FACE: u64 = 4294967290
 priv const STANDARD_METRICS: u64 = 4294967296
 priv const MAX_TEXT_RESOURCE_LOOKUPS: u64 = 16_777_216
 priv const MAX_TEXT_RESOURCE_KEY_BYTES: u64 = 67_108_864
@@ -338,6 +340,11 @@ priv struct TextResources {
     priv images_left: u64 = 8192,
     priv spatial: SpatialPage = SpatialPage {},
     priv maps: Vec<FontMap> = [],
+    // Short resource names fit exactly in a length-prefixed key.
+    // The dictionary object is part of the key, including inside forms.
+    priv font_names: [u64;16] = [0u64;16],
+    priv font_scopes: [u32;16] = [0u32;16],
+    priv font_ids: [u64;16] = [0u64;16],
     priv selected: Map<u32,u64> = Map.new<u32,u64>(),
     priv map_budget: u64 = 16777216,
     priv active: u64 = 0,
@@ -443,6 +450,16 @@ priv fn apply_differences(data: [u8], mut doc: Doc, mut res: TextResources, font
 
 priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: [u8], via_gs: bool) fails { Error } {
     let .Some(page) = res.page else { return }
+    let key = 0u64
+    if !via_gs && name.len() > 0 && name.len() <= 7 {
+        key = name.len()
+        for c in name { key = (key << 8) | c.to_u64() }
+    }
+    let slot = key & 15
+    if key != 0 && res.font_names[slot] == key && res.font_scopes[slot] == page.idx {
+        res.active = res.font_ids[slot]
+        return
+    }
     let .Some(resources) = text_resolve(data, mut doc, mut res, page)? else { return }
     let category = if via_gs { "ExtGState" } else { "Font" }
     let .Some(table) = text_entry(data, mut doc, mut res, resources, category)? else { return }
@@ -458,13 +475,18 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
     }
     // Resource names can change scope inside a form. Cache only after
     // resolution, by font object identity within this document.
-    let active = res.selected.get(font.idx) ?? 0
-    if active != 0 {
-        res.active = active
-        return
+    let cached = res.selected.get(font.idx) ?? 0
+    if cached > 0 {
+        res.active = cached-1
+    } else {
+        select_font(data,mut doc,mut res,font)?
+        if res.selected.len() < 256 { res.selected.insert(font.idx,res.active+1) }
     }
-    select_font(data,mut doc,mut res,font)?
-    if res.selected.len() < 256 { res.selected.insert(font.idx,res.active) }
+    if key != 0 {
+        res.font_names[slot] = key
+        res.font_scopes[slot] = page.idx
+        res.font_ids[slot] = res.active
+    }
 }
 
 priv fn select_font(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId) fails { Error } {
@@ -553,6 +575,12 @@ priv fn select_font(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjI
         }
         if res.standard.len() < 64 {
             let widths = advances(data,mut doc,mut res,font)?
+            // PDF standard fonts may omit Widths. Retain the actual
+            // face for standalone letter advances in fragmented text.
+            if widths.len() == 0 && text_entry(data,mut doc,mut res,font,"BaseFont")? is .Some(face) {
+                if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),face,"Times-Roman") { res.active = ROMAN_FACE }
+                if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),face,"Helvetica") { res.active = HELVETICA_FACE }
+            }
             if widths.len() > 0 { res.active = STANDARD_METRICS+res.standard.len() }
             res.standard.push(FontMap { offset: 0, owner: font.idx, width: 1,
                 advances: move widths, chars: Map.new<u32,str>() })
@@ -1074,6 +1102,7 @@ priv fn push_out_byte(mut out: std.bytes.Bytes, b: u8, max_out: u64) fails { Err
 
 @inline
 priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind: StrKind, start: u64, end: u64, mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
+    st.pos.face = if !st.stretched && (res.active == ROMAN_FACE || res.active == HELVETICA_FACE) { res.active } else { 0u64 }
     if res.active == 0 || (res.active > res.maps.len() && res.active < STANDARD_METRICS) { st.known_width = false }
     if res.active == 0 { emit_raw(stream,kind,start,end,mut out,max_out)?; return }
     // Unescaped literals already contain the font codes. Decode directly
@@ -1093,7 +1122,7 @@ priv fn emit_codes(res: TextResources, mut st: TextState, bytes: [u8], mut out: 
     // Raw extraction remains strict for callers validating the source.
     if res.active == 4294967291 { japanese(bytes,mut out,max_out)?; return }
     if res.locate && bytes.len()%2 != 0 &&
-        (res.active == 4294967293 || (res.active < 4294967292 && res.maps[res.active-1].width == 2)) {
+        (res.active == 4294967293 || (res.active < ROMAN_FACE && res.maps[res.active-1].width == 2)) {
         check_out_budget(out.len(),3,max_out)?
         scalar(mut out,65533)
         return
@@ -1104,7 +1133,18 @@ priv fn emit_codes(res: TextResources, mut st: TextState, bytes: [u8], mut out: 
         for _i in 0..(bytes.len()/2) { scalar(mut out,65533) }
         return
     }
-    if res.active >= 4294967292 {
+    if res.active >= ROMAN_FACE {
+        // ASCII is identical in WinAnsi and MacRoman. When the
+        // producer supplies no metrics, copy the whole span at once.
+        if res.active < STANDARD_METRICS && res.active != 4294967295 {
+            let ascii = true
+            for c in bytes { if c >= 128 { ascii = false; break } }
+            if ascii {
+                check_out_budget(out.len(),bytes.len(),max_out)?
+                out.push_bytes(bytes)
+                return
+            }
+        }
         for c in bytes {
             if res.active >= STANDARD_METRICS && st.known_width {
                 let widths = res.standard[res.active-STANDARD_METRICS].advances
@@ -1359,7 +1399,7 @@ priv fn dispatch_text_op(
                         // Td changes the line origin. When a producer positions
                         // every glyph, its advance is not an inter-word gap.
                         let advance = single && (st.singles >= 2 || st.pos.flipped ||
-                            (res.active > 0 && res.active < 4294967291 && res.maps[res.active-1].width == 2))
+                            (res.active > 0 && res.active < ROMAN_FACE && res.maps[res.active-1].width == 2))
                         // Td is relative to the start of the preceding chunk.
                         // Only the residual distance can be a column gap.
                         let count = 0u64
@@ -1417,7 +1457,8 @@ priv fn dispatch_text_op(
                             if gap > 3.0*em {
                                 push_out_byte(mut out,9,max_out)?
                             } else if ((reliable && gap > 0.16*em) ||
-                                (st.stretched && st.tm_scale == 1.0 && dx > 0.85*em && res.active == 4294967294)) &&
+                                (st.stretched && st.tm_scale == 1.0 && dx > 0.85*em &&
+                                 (res.active == 4294967294 || res.active == ROMAN_FACE || res.active == HELVETICA_FACE))) &&
                                 out.byte(out.len()-1) > 32 {
                                 push_out_byte(mut out,32,max_out)?
                             }
