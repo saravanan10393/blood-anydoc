@@ -29,6 +29,7 @@ jobs:
       - run: python3 evaluation/check_limits.py
       - run: python3 evaluation/release/check.py
       - run: python3 evaluation/agentdoc/summary.py
+      - run: python3 evaluation/agentdoc/summary.py --repeat
       - run: node tests/compare.mjs | diff -u compatibility.txt -
       - run: node bundle.mjs && git diff --exit-code -- docs/
       - if: github.event_name == 'schedule'

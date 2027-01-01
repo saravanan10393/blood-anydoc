@@ -2,6 +2,7 @@
 import {readFileSync as read,writeFileSync as write} from 'node:fs'
 import {resolve,dirname,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {createHash} from 'node:crypto'
 import {initSync} from '../../index.mjs'
 
 const [manifest,baseline,prior,outputs]=process.argv.slice(2)
@@ -17,11 +18,17 @@ async function load(pkg,name){
 const shift=await load('@shiftlabs/markit-wasm','markit')
 const ever=await load('@everruns/markkit-wasm','markkit_wasm')
 const mk=new ever.Markkit({})
-const candidate=initSync(read(new URL('../../docs/anydoc.wasm',import.meta.url)))
-const previous=initSync(read(baseline))
-const last=prior && initSync(read(prior))
+const builds={}
+function loadBlood(key,path){
+  const bytes=read(path)
+  builds[key]=createHash('sha256').update(bytes).digest('hex')
+  return initSync(bytes)
+}
+const candidate=loadBlood('candidate',new URL('../../docs/anydoc.wasm',import.meta.url))
+const previous=loadBlood('baseline',baseline)
+const last=loadBlood('prior',prior)
 const engines={
-  ...(last ? {prior:data=>last.toMarkdownBytes(data,'pdf',{layout:'auto'})} : {}),
+  prior:data=>last.toMarkdownBytes(data,'pdf',{layout:'auto'}),
   old:data=>previous.toMarkdownBytes(data,'pdf',{layout:'auto'}),
   oldraw:data=>previous.toMarkdownBytes(data,'pdf',{layout:'raw'}),
   blood:data=>candidate.toMarkdownBytes(data,'pdf',{layout:'raw'}),
@@ -30,7 +37,7 @@ const engines={
   markkit:data=>mk.extractBytes(data,'application/pdf')
 }
 const keys=Object.keys(engines)
-console.log('round,file,tool,ms,characters')
+const lines=['round,file,tool,ms,characters']
 for(let round=0;round<8;round++){
   for(const [i,[file,data]] of files.entries()){
     for(let j=0;j<keys.length;j++){
@@ -43,7 +50,12 @@ for(let round=0;round<8;round++){
         if(!/^[a-zA-Z0-9_-]+$/.test(file))throw Error('invalid file ID')
         write(join(outputs,file+'.'+tool+'.md'),result)
       }
-      console.log([round,file,tool,elapsed.toFixed(6),result.length].join(','))
+      lines.push([round,file,tool,elapsed.toFixed(6),result.length].join(','))
     }
   }
 }
+
+const csv=lines.join('\n')+'\n'
+builds.timings=createHash('sha256').update(csv).digest('hex')
+write(join(outputs,'timings.json'),JSON.stringify(builds,null,2)+'\n')
+process.stdout.write(csv)
