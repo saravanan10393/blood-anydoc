@@ -46,7 +46,24 @@ The parser now joins adjacent text on a shared baseline across font changes. See
 
 These behaviors have [regression tests](tests/test.mjs). They do not imply better fidelity across formats.
 
-## Performance snapshot
+## PDF quality and Wasm speed
+
+[![Markkit, AnyDoc and Blood AnyDoc compared across 13 formats. Blood scored 0.8094 on 23 PDFs and averaged 45.1 microseconds on the 23 shared timing fixtures.](evaluation/agentdoc/benchmark.png)](evaluation/agentdoc/benchmark.png)
+
+The two panels use different files. The PDF quality score includes three scans that scored zero with OCR disabled. The speed headline uses the geometric mean across the 23 of 57 fixtures that all three published Wasm builds processed. The PDF speed row covers one text file.
+
+On a separate replay of **20 digital PDFs**, Blood averaged 0.9308 for document quality and Markkit averaged 0.9255. Markkit scored higher on 11 files, Blood on eight, and one tied. These examples informed development.
+
+| Median time per digital PDF | [Previous release candidate](https://github.com/saravanan10393/blood-anydoc/tree/b892b1d) | Current candidate |
+| --- | ---: | ---: |
+| Raw extraction | 5.976 ms | 4.875 ms |
+| Automatic layout | 8.576 ms | 8.277 ms |
+
+Automatic layout took 3.5% less time in the same mode. The Markdown default changed from raw to automatic layout, so callers using defaults saw a 38.5% increase in median time. Use `layout: "raw"` for the previous behavior.
+
+[Results and methodology](evaluation/agentdoc/README.md) · [Per-file scores](evaluation/agentdoc/paired.csv) · [Raw timings](evaluation/agentdoc/timings.csv) · [Production targets](evaluation/release/README.md)
+
+### Historical benchmarks
 
 [Blood 0.0.28 compiler comparison](evaluation/compiler/README.md) covers 15,032 PDFs, Wasm size, memory, RTL and table accuracy. The 0.0.27 and 0.0.28 builds are byte-identical.
 

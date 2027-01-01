@@ -1,6 +1,10 @@
-# Blood AnyDoc vs Firecrawl AnyDoc
+# Blood AnyDoc benchmarks
 
-See the [AgentDocBench replay](evaluation/agentdoc/README.md) for current quality and timing against Markit and Markkit.
+[![Document quality and warm Wasm timings by format for Markkit, AnyDoc and Blood AnyDoc](evaluation/agentdoc/benchmark.png)](evaluation/agentdoc/benchmark.png)
+
+The [AgentDocBench report](evaluation/agentdoc/README.md) covers 52 quality samples, 20 digital PDFs timed in rotating order and a separate set of small fixtures. Only 23 of 57 fixtures ran on all three published Wasm builds. The [production assessment](evaluation/release/README.md) measures general text recovery, RTL reading order and neighboring table cells on larger datasets.
+
+## Historical comparison with Firecrawl AnyDoc
 
 This timing snapshot is from commit [d775789](https://github.com/saravanan10393/blood-anydoc/tree/d775789), before page-level PDF extraction was added. See [LiteParse comparison](LITEPARSE.md) for PDF text quality.
 

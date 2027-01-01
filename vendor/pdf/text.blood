@@ -455,6 +455,9 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         key = name.len()
         for c in name { key = (key << 8) | c.to_u64() }
     }
+    // A slot collision costs a lookup. Requiring both the complete
+    // name and the resource dictionary prevents a nested form from
+    // reusing a different font bound to the same name on the page.
     let slot = key & 15
     if key != 0 && res.font_names[slot] == key && res.font_scopes[slot] == page.idx {
         res.active = res.font_ids[slot]
@@ -473,8 +476,9 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         let .Some(selected) = text_resolve(data, mut doc, mut res, id)? else { return }
         font = selected
     }
-    // Resource names can change scope inside a form. Cache only after
-    // resolution, by font object identity within this document.
+    // Different resource names may resolve to the same font object.
+    // Store the decoder ID plus one because zero is a valid raw decoder
+    // and Map.get uses zero here to signal a cache miss.
     let cached = res.selected.get(font.idx) ?? 0
     if cached > 0 {
         res.active = cached-1

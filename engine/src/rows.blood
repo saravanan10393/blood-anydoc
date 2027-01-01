@@ -425,6 +425,9 @@ priv fn label_amounts(d: [u8], lines: [Line], i: u64, mut out: std.bytes.Bytes) 
         }
         j += 1
     }
+    // A numbered list can resemble a table. Keep the original lines
+    // unless the closing row independently confirms two columns.
+    // Delay writing until then so a failed match preserves every line.
     if pairs < 3 || labels != 0 || j >= lines.len() || lines[j].width != 2 || !lines[j].digits { return i }
     let last = lines[j]
     let t = std.bytes.find_byte(d,last.a,last.b,9)
