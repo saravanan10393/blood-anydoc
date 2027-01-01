@@ -33,6 +33,7 @@ priv struct TextState {
     priv has_on_line: bool,
     priv has_tm: bool,
     priv tm_y: f64,
+    priv matrix: AxisMatrix = AxisMatrix {},
     priv positioned: bool = false,
     priv tracking: f64 = 0.0,
     priv word_gap: f64 = 0.0,
@@ -404,6 +405,41 @@ priv fn advances(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId) 
     widths
 }
 
+// Apply Differences to a base encoding, or fill holes in an explicit
+// ToUnicode map. Never replace the producer's Unicode assignments.
+priv fn apply_differences(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId,
+                      diff: ObjId, mut chars: Map<u32,str>, fallback: bool) fails { Error } {
+    let .Array { start, len } = arena_get(doc.arena,diff) else { fail .Unsupported { what: "font differences" } }
+    if len > 1024 || res.maps.len() >= 128 { fail .LimitExceeded { what: "font differences" } }
+    let type3 = text_entry(data,mut doc,mut res,font,"Subtype")? is .Some(kind) &&
+        obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Type3")
+    let code = 256u32
+    for i in 0..len.to_u64() {
+        let item = doc.arena.items[start.to_u64()+i]
+        if arena_get(doc.arena,item) is .Int(n) && n >= 0 && n < 256 {
+            code = n.to_u32()
+            continue
+        }
+        if code >= 256 { fail .Unsupported { what: "font difference index" } }
+        let .Name(span) = arena_get(doc.arena,item) else { fail .Unsupported { what: "font glyph name" } }
+        if span.len > 256 { fail .LimitExceeded { what: "glyph name length" } }
+        let name = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
+        // Some bitmap Type 3 producers use sNNN as a slot identifier.
+        // Retain the printable base only when the slot matches exactly.
+        if type3 && code >= 32 && code <= 126 && name == "s$code" {
+            code += 1
+            continue
+        }
+        if fallback && !(chars.get(code) ?? "").is_empty() {
+            code += 1
+            continue
+        }
+        let replacement = glyph_value(name)
+        chars.insert(code,move replacement)
+        code += 1
+    }
+}
+
 priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: [u8], via_gs: bool) fails { Error } {
     let .Some(page) = res.page else { return }
     let .Some(resources) = text_resolve(data, mut doc, mut res, page)? else { return }
@@ -467,7 +503,13 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
             }
         }
         if parsed.chars.len() > 0 || width == 2 {
-            if width == 1 { parsed.advances = advances(data,mut doc,mut res,font)? }
+            if width == 1 {
+                parsed.advances = advances(data,mut doc,mut res,font)?
+                if parsed.chars.len() < 256 && enc is .Some(id) && arena_get(doc.arena,id) is .Dict { .. } &&
+                   text_entry(data,mut doc,mut res,id,"Differences")? is .Some(diff) {
+                    apply_differences(data,mut doc,mut res,font,diff,mut parsed.chars,true)?
+                }
+            }
             res.maps.push(move parsed)
             res.active = res.maps.len()
             return
@@ -513,8 +555,6 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         for i in 0..res.maps.len() {
             if res.maps[i].offset == offset { res.active = i+1; return }
         }
-        let .Array { start, len } = arena_get(doc.arena,diff) else { fail .Unsupported { what: "font differences" } }
-        if len > 1024 || res.maps.len() >= 128 { fail .LimitExceeded { what: "font differences" } }
         let chars = Map.new<u32,str>()
         for c in 0u32..256u32 {
             let value = std.bytes.Bytes.new()
@@ -523,29 +563,7 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
             scalar(mut value,if mac { mac_roman(c) } else { western(c) })
             chars.insert(c,std.text.from_utf8_lossy(value))
         }
-        let type3 = text_entry(data,mut doc,mut res,font,"Subtype")? is .Some(kind) &&
-            obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),kind,"Type3")
-        let code = 256u32
-        for i in 0..len.to_u64() {
-            let item = doc.arena.items[start.to_u64()+i]
-            if arena_get(doc.arena,item) is .Int(n) && n >= 0 && n < 256 {
-                code = n.to_u32()
-                continue
-            }
-            if code >= 256 { fail .Unsupported { what: "font difference index" } }
-            let .Name(span) = arena_get(doc.arena,item) else { fail .Unsupported { what: "font glyph name" } }
-            if span.len > 256 { fail .LimitExceeded { what: "glyph name length" } }
-            let name = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
-            // Some bitmap Type 3 producers use sNNN as a slot identifier.
-            // Retain the printable base only when the slot matches exactly.
-            if type3 && code >= 32 && code <= 126 && name == "s$code" {
-                code += 1
-                continue
-            }
-            let replacement = glyph_value(name)
-            chars.insert(code,move replacement)
-            code += 1
-        }
+        apply_differences(data,mut doc,mut res,font,diff,mut chars,false)?
         let metrics = advances(data,mut doc,mut res,font)?
         res.maps.push(FontMap { offset, width: 1, advances: move metrics, chars: move chars })
         res.active = res.maps.len()
@@ -738,6 +756,7 @@ priv fn extract_page_text(
     // Font selection is part of the graphics state, even outside BT.
     let marks = Actual {}
     let fonts = Vec.new<u64>()
+    let graphics = GraphicsStack {}
     let st = TextState { in_text: false, has_on_line: false, has_tm: false, tm_y: 0.0 }
     let arr_depth: u64 = 0; let arr_start: u64 = 0; let in_top_arr: bool = false
     let dict_depth: u64 = 0; let open_kinds: [u8; 128] = [0u8; 128]; let open_len: u64 = 0
@@ -862,7 +881,14 @@ priv fn extract_page_text(
                     }
                     resource_name = .None
                     if !st.in_text {
-                        if kl == 2u64 && b == 'B' && stream[p + 1u64] == 'T' { st = begin_text(st,out.len(),stream,p) }
+                        if kl == 2u64 && b == 'B' && stream[p + 1u64] == 'T' {
+                            if res.grid {
+                                graphics_between(stream,st.end_op,p,mut graphics) catch { _ => graphics.disabled = true }
+                            }
+                            st = begin_text(st,out.len(),stream,p)
+                            st.matrix = graphics.current
+                            if graphics.disabled { st.matrix.valid = false }
+                        }
                     } else {
                         if kl == 2u64 && b == 'T' && stream[p + 1u64] == '*' {
                             if st.has_on_line { push_out_byte(mut out, '\n', max_out)?; st.has_on_line = false }
@@ -1306,7 +1332,11 @@ priv fn dispatch_text_op(
                             }
                         }
                         let last = out.byte(out.len() - 1)
-                        let measured = st.known_width && st.measured > 0.0 && (st.tm_scale > 1.0 || res.active >= STANDARD_METRICS) && !st.stretched
+                        let measured = st.known_width && st.measured > 0.0 && !st.stretched &&
+                            (st.tm_scale > 1.0 || res.active >= STANDARD_METRICS ||
+                             (st.tm_scale == 1.0 && st.tracking == 0.0 && count > 3 &&
+                              tx > 3.0*st.font_size && last >= 97 && last <= 122 &&
+                              f64_abs(tx-st.measured) < 0.05*st.font_size))
                         let residual = if measured { tx-st.measured } else { tx - 0.48*count.to_f64()*st.font_size }
                         if residual > 2.6*st.font_size {
                             push_out_byte(mut out,9,max_out)?

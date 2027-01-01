@@ -11,7 +11,7 @@ priv struct GridRow {
 }
 
 priv fn grid_value(text: str) -> bool {
-    if text == "*" || text == "**" || text == "NA" || text == "N/A" || text == "—" || text == ".." { return true }
+    if text == "－" || text == "*" || text == "**" || text == "NA" || text == "N/A" || text == "—" || text == ".." { return true }
     let d = std.bytes.of_str(text)
     if d.len() == 0 || d.len() > 28 { return false }
     let digit = false
@@ -150,13 +150,24 @@ priv fn grid_group(runs: [pdf.Run], rows: [GridRow], mut result: std.bytes.Bytes
     true
 }
 
-priv fn grid_text(d: [u8], runs: [pdf.Run]) -> std.bytes.Bytes {
+priv fn grid_text(d: [u8], runs: [pdf.Run], projected: bool) -> std.bytes.Bytes {
     let result = std.bytes.Bytes.new()
     if runs.len() < 8 || runs.len() > 5000 || d.len() > 524288 { return result }
     let offsets = Vec.new<u64>()
+    let tight = Vec.new<u64>()
     let p = 0u64
     for r in runs {
         while p < d.len() && d[p] <= 32 { p += 1 }
+        if projected && offsets.len() > 0 && p > 0 && p < d.len() && d[p-1] <= 32 {
+            let prev = runs[offsets.len()-1]
+            if prev.advance > 0.0 && distance(prev.y,r.y) < 0.4 &&
+               distance(prev.x+prev.advance,r.x) < 0.08*prev.size {
+                let end = p
+                while end > 0 && d[end-1] <= 32 { end -= 1 }
+                if end > 0 && p-end == 1 && d[end] == 10 && latin_word(d[end-1]) &&
+                   d[p] >= 97 && d[p] <= 122 { tight.push(p) }
+            }
+        }
         offsets.push(p)
         for c in std.bytes.of_str(r.text) {
             if c <= 32 { continue }
@@ -174,7 +185,7 @@ priv fn grid_text(d: [u8], runs: [pdf.Run]) -> std.bytes.Bytes {
         let b = a
         let values = 0u64
         let ok = true
-        while b < runs.len() && (b == a || distance(runs[b].y,runs[a].y) < 1.65) {
+        while b < runs.len() && (b == a || distance(runs[b].y,runs[a].y) < (if projected { 3.6 } else { 1.65 })) {
             if grid_value(runs[b].text) { values += 1 }
             if runs[b].text.contains("\n") || runs[b].text.contains("\t") { ok = false }
             b += 1
@@ -198,15 +209,26 @@ priv fn grid_text(d: [u8], runs: [pdf.Run]) -> std.bytes.Bytes {
         rows.push(GridRow { begin: a, end: b, values })
         a = b
     }
+    let cursor = 0u64
     let start = 0u64
     let i = 0u64
     while i < rows.len() {
-        if rows[i].values == 0 && rows[i].end-rows[i].begin >= 3 {
+        if projected || rows[i].end-rows[i].begin >= 3 {
             let recovered = std.bytes.Bytes.new()
-            let next = header_grid(runs,rows,i,mut recovered)
+            let next = i
+            if !projected && rows[i].values == 0 && rows[i].end-rows[i].begin >= 8 {
+                next = separated_rows(d,runs,rows,offsets,i,mut recovered)
+            }
+            if projected {
+                next = anchored_grid(runs,rows,i,mut recovered)
+                if next == i { next = dense_grid(runs,rows,i,mut recovered) }
+                if next == i && rows[i].end-rows[i].begin <= 4 && i+2 < rows.len() {
+                    next = paired_fields(runs,rows,i,mut recovered)
+                }
+            } else if next == i && rows[i].values == 0 { next = header_grid(runs,rows,i,mut recovered) }
             if next > i {
                 let left = offsets[rows[i].begin]
-                result.push_bytes(d[start..left])
+                copy_prose(d,start,left,tight,mut cursor,mut result)
                 if left > 0 && d[left-1] != 10 { result.push_byte(10) }
                 result.push_bytes(recovered.view_of())
                 start = offsets[rows[next-1].end]
@@ -214,7 +236,7 @@ priv fn grid_text(d: [u8], runs: [pdf.Run]) -> std.bytes.Bytes {
                 continue
             }
         }
-        if rows[i].values < 2 { i += 1; continue }
+        if projected || rows[i].values < 2 { i += 1; continue }
         let j = i+1
         while j < rows.len() && rows[j].values > 0 &&
               distance(runs[rows[j].begin].y,runs[rows[j-1].begin].y) < 32.0 { j += 1 }
@@ -227,7 +249,7 @@ priv fn grid_text(d: [u8], runs: [pdf.Run]) -> std.bytes.Bytes {
             if breaks >= 2*(j-i) {
                 let grid = std.bytes.Bytes.new()
                 if grid_group(runs,rows[i..j],mut grid) {
-                    result.push_bytes(d[start..left])
+                    copy_prose(d,start,left,tight,mut cursor,mut result)
                     if left > 0 && d[left-1] != 10 { result.push_byte(10) }
                     result.push_bytes(grid.view_of())
                     start = right
@@ -236,13 +258,17 @@ priv fn grid_text(d: [u8], runs: [pdf.Run]) -> std.bytes.Bytes {
         }
         i = j
     }
-    if start > 0 { result.push_bytes(d[start..]) }
+    if start > 0 || tight.len() > 0 { copy_prose(d,start,d.len(),tight,mut cursor,mut result) }
     result
 }
 
 priv fn layout_with_runs(page: pdf.SpatialPage, d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
-    if mode != 2 && !page.truncated {
-        let grid = grid_text(d,page.runs)
+    if mode != 2 && !page.truncated && page.runs.len() >= 8 && page.runs.len() <= 5000 && d.len() <= 524288 {
+        let grid = grid_text(d,page.runs,false)
+        if grid.len() == 0 {
+            let runs = page_runs(page.runs)
+            grid = grid_text(d,runs,true)
+        }
         if grid.len() > 0 {
             render_page(grid,mode,json,mut chunks,mut out)?
             return
@@ -303,4 +329,20 @@ priv fn header_grid(runs: [pdf.Run], rows: [GridRow], i: u64, mut grid: std.byte
     grid.push_byte(10)
     grid.push_bytes(buf.view_of())
     j
+}
+
+// Offsets refer to the untouched page. A join is valid only in prose,
+// never across a cell boundary or a segment already emitted as a grid.
+priv fn copy_prose(d: [u8], start: u64, end: u64, joins: [u64], mut cursor: u64, mut out: std.bytes.Bytes) {
+    let a = start
+    while cursor < joins.len() && joins[cursor] < end {
+        let q = joins[cursor]
+        cursor += 1
+        if q <= a { continue }
+        let b = q
+        while b > a && d[b-1] <= 32 { b -= 1 }
+        out.push_bytes(d[a..b])
+        a = q
+    }
+    out.push_bytes(d[a..end])
 }

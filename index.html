@@ -145,21 +145,21 @@ pre.code{border:none;margin:0;padding:22px;min-height:275px;font-size:14px}.link
 <div class="compare">
 <div class="chart">
 <div class="micro">Median time per PDF</div>
-<div class="pair label">Blood AnyDoc <code>0.818 ms</code></div><div class="track"><div style="width:4.16%;background:var(--red)"></div></div>
+<div class="pair label">Blood AnyDoc <code>0.648 ms</code></div><div class="track"><div style="width:3.30%;background:var(--red)"></div></div>
 <div class="pair label">LiteParse 2.26.0 <code>19.667 ms</code></div><div class="track"><div style="width:100%"></div></div>
-<p class="note">LiteParse took 24.0× as long at the median across 14,754 paired, nonempty results. Both runs used warmed instances and resident bytes on a shared Linux host with Node 24. The APIs do different work.</p>
+<p class="note">Page text extraction on 14,754 paired, nonempty results. Timings come from separate warm runs with resident bytes. LiteParse timings were reused. Automatic Markdown includes additional layout work.</p>
 </div>
 <div class="chart">
 <div class="micro">Text extraction · OCR off</div>
 <table><thead><tr><th>Metric</th><th>Blood</th><th>LiteParse</th></tr></thead><tbody>
-<tr><td>Token recall</td><td>98.04%</td><td>98.60%</td></tr>
-<tr><td>Token precision</td><td>96.40%</td><td>97.31%</td></tr>
+<tr><td>Token recall</td><td>98.18%</td><td>98.60%</td></tr>
+<tr><td>Token precision</td><td>96.67%</td><td>97.31%</td></tr>
 <tr><td>Parser errors</td><td>0</td><td>0</td></tr>
 <tr><td>Empty results</td><td>271</td><td>276</td></tr></tbody></table>
 <p class="note">Text scores measure token overlap with PyMuPDF. They don’t measure reading order.</p>
 </div></div>
 <div class="details">
-<article><span class="micro">PDF tables</span><h3>88.71% <small>recall</small></h3><p>Blood recovered 19,825 adjacent-cell pairs across 67 ICDAR PDFs, up from 19,625. Precision reached 96.50%. Wrapped headers and missing cells remain difficult.</p><button data-sample="0">Explore a sparse table<i class="arrow" aria-hidden="true"></i></button></article>
+<article><span class="micro">PDF tables</span><h3>88.86% <small>recall</small></h3><p>Blood recovered 19,860 adjacent-cell pairs across 67 ICDAR PDFs, up from 19,825. Precision was 96.41%. Wrapped headers and missing cells remain difficult.</p><button data-sample="0">Explore a sparse table<i class="arrow" aria-hidden="true"></i></button></article>
 <article><span class="micro">Reading order</span><h3>26 / 26 <small>passages</small></h3><p>Blood recovered every passage in the expanded RTL check. LiteParse recovered 13. On 50 separate manually transcribed Urdu passages, Blood recovered 46 in full.</p><button data-sample="1">Try mixed Urdu and Latin<i class="arrow" aria-hidden="true"></i></button></article>
 </div>
 <p class="note">The 95% table recall and 99% text targets remain open. On 26 public RTL documents, token agreement was 73.61%. Damaged Urdu mappings also affect the reference. <a href="https://github.com/saravanan10393/blood-anydoc/tree/main/evaluation/release">Read the evaluation and inspect the data<i class="arrow" aria-hidden="true"></i></a></p>

@@ -82,11 +82,17 @@ priv fn stream(d: [u8], f: Ole, name: str) -> Vec<u8> {
 }
 
 priv fn plain(d: [u8], wide: bool, russian: bool) -> str {
+    decode_piece(d,wide,russian,false)
+}
+
+priv fn decode_piece(d: [u8], wide: bool, russian: bool, word_stream: bool) -> str {
     let buf = std.bytes.Bytes.new()
     let step = if wide { 2u64 } else { 1u64 }
     for i in 0..(d.len()/step) {
         let c = if wide { word(d,2*i).to_u32() } else { d[i].to_u32() }
-        if c == 13 || c == 11 || c == 7 { buf.push_byte(10) }
+        if c == 7 && word_stream { buf.push_byte(7) }
+        else if c == 11 && word_stream { buf.push_byte(32) }
+        else if c == 13 || c == 11 || c == 7 { buf.push_byte(10) }
         else if c >= 32 {
             if !wide && russian && c >= 192 { scalar(mut buf,1040+c-192) }
             else if !wide { scalar(mut buf,western(c)) }
@@ -105,7 +111,7 @@ priv fn doc_text(doc: [u8], tab: [u8], mut out: std.bytes.Bytes) -> bool {
     if longword(doc,422) == 0 {
         let pos = longword(doc,24)
         if pos+count > doc.len() { return false }
-        text = plain(doc[pos..pos+count],false,russian)
+        text = decode_piece(doc[pos..pos+count],false,russian,true)
     } else {
         while p < tab.len() && tab[p] == 1 { p += 3+word(tab,p+1) }
         if p+5 > tab.len() || tab[p] != 2 { return false }
@@ -126,10 +132,34 @@ priv fn doc_text(doc: [u8], tab: [u8], mut out: std.bytes.Bytes) -> bool {
             let n = if b > count { count-a } else { b-a }
             let end = pos + if wide { 2*n } else { n }
             if end > doc.len() || text.len()+n*3 > 32000000 { return false }
-            text.push(plain(doc[pos..end],wide,russian))
+            text.push(decode_piece(doc[pos..end],wide,russian,true))
         }
     }
-    for line in text.lines() { paragraph(mut out,line,0,false) }
+    // Piece boundaries need not coincide with cell boundaries. In the
+    // text stream a row ends with the final cell and an empty row mark.
+    let d = std.bytes.of_str(text)
+    let grid = WordGrid {}
+    let width = 0u64
+    let start = 0u64
+    for i in 0..d.len() {
+        if d[i] != 7 && d[i] != 10 { continue }
+        if d[i] == 7 {
+            if i == start && grid.columns > 0 && (width == 0 || grid.columns >= width) {
+                width = grid.columns
+                word_row(mut grid,mut out)
+            }
+            else { word_cell(mut grid,d[start..i],mut out) }
+        } else if grid.columns == 0 {
+            // A wrapped, hyphenated label can start a subsequent row.
+            if grid.continuing && i > start && d[i-1] == 45 && i+1 < d.len() && d[i+1] > 32 { continue }
+            if i > start { grid.continuing = false; width = 0 }
+            paragraph(mut out,std.text.from_utf8_lossy(d[start..i]),0,false)
+        } else { continue }
+        if out.len() > 64000000 { return false }
+        start = i+1
+    }
+    word_row(mut grid,mut out)
+    paragraph(mut out,std.text.from_utf8_lossy(d[start..]),0,false)
     out.len() > 0
 }
 

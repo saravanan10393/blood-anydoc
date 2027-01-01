@@ -21,6 +21,9 @@ priv fn cell(mut out: std.bytes.Bytes, src: [u8]) {
     let b = src.len()
     while a < b && src[a] <= 32 { a += 1 }
     while b > a && src[b-1] <= 32 { b -= 1 }
+    // A zero-width break hint on the cell boundary carries no content.
+    // Keep internal breaks, joiners and bidi marks untouched.
+    while b >= a+3 && src[b-3] == 226 && src[b-2] == 128 && src[b-1] == 139 { b -= 3 }
     out.push_byte(' ')
     for i in a..b {
         let c = src[i]
@@ -135,4 +138,28 @@ priv fn read_csv(data: [u8], mut out: std.bytes.Bytes) -> bool fails { csv.Error
         return table(decoded,mut out)?
     }
     table(raw,mut out)?
+}
+
+// Legacy Word streams and RTF use different delimiters but expose the
+// same ordered sequence of cells, rows and intervening paragraphs.
+priv struct WordGrid {
+    columns: u64 = 0
+    continuing: bool = false
+}
+
+priv fn word_cell(mut grid: WordGrid, value: [u8], mut out: std.bytes.Bytes) {
+    if grid.columns == 0 {
+        if !grid.continuing && out.len() > 0 { out.push_byte(10) }
+        out.push_byte('|')
+    }
+    cell(mut out,value)
+    grid.columns += 1
+}
+
+priv fn word_row(mut grid: WordGrid, mut out: std.bytes.Bytes) {
+    if grid.columns == 0 { return }
+    out.push_byte(10)
+    if !grid.continuing { rule(mut out,grid.columns) }
+    grid.columns = 0
+    grid.continuing = true
 }

@@ -6,7 +6,7 @@ if (!path || path==='--help') {
   process.exitCode = path ? 0 : 2
 } else {
   try {
-    let format, rtl, targetPages, json=false, layout="raw", includeWordExtras=false, includeNotes=false, structured=false, maxWords=256, stripHeaders=false
+    let format, rtl, targetPages, json=false, layout, includeWordExtras=false, includeNotes=false, structured=false, maxWords=256, stripHeaders=false
     while (args.length) {
       const arg = args.shift()
       if (arg==='--json') json=true
@@ -35,7 +35,7 @@ if (!path || path==='--help') {
     const data = readFileSync(path === '-' ? 0 : path)
     if(includeWordExtras && (json || structured)) throw Error("Word extras require Markdown")
     if(structured){
-      if(json || includeNotes || layout!=='raw') throw Error('Conflicting document options')
+      if(json || includeNotes || (layout!==undefined && layout!=='raw')) throw Error('Conflicting document options')
       console.log(JSON.stringify(engine.document(data,hint,{maxWords,stripHeaders,rtl})))
     } else if (json) {
       if(includeNotes) throw Error("Notes require PPTX Markdown")

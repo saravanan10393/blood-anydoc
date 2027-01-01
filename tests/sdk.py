@@ -19,3 +19,12 @@ try:
     raise AssertionError('fuel limit ignored')
 except Trap:
     assert tiny.failed
+
+assert e.markdown(b) == e.markdown(b, 'pdf', layout='auto')
+assert e.markdown(b, layout='raw') == e.markdown(b, 'pdf', layout='raw')
+for options in (dict(layout=''), dict(layout='columns',format='csv'), dict(layout='auto',include_word_extras=True)):
+    try:
+        e.markdown(b, **options)
+    except ValueError:
+        continue
+    raise AssertionError(options)

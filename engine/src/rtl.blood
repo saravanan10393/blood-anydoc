@@ -12,8 +12,18 @@ priv fn rtl_floor(keys: [u32], cp: u32) -> u64 {
     a
 }
 
+priv fn bmp_floor(keys: [u16], cp: u32) -> u64 {
+    let a = 0u64
+    let b = keys.len()
+    while a+1 < b {
+        let m = (a+b)/2
+        if keys[m].to_u32() <= cp { a = m } else { b = m }
+    }
+    a
+}
+
 priv fn bidi_class(cp: u32) -> u32 {
-    RTL_CLASS[rtl_floor(RTL_START,cp)]
+    RTL_CLASS[rtl_floor(RTL_START,cp)].to_u32()
 }
 
 // d is always a slice of valid UTF-8, split only on character boundaries.
@@ -40,16 +50,16 @@ priv fn direction(text: str) -> str {
 }
 
 priv fn rtl_mirror(cp: u32) -> u32 {
-    let i = rtl_floor(RTL_FROM,cp)
-    if RTL_FROM[i] == cp { RTL_TO[i] } else { cp }
+    let i = bmp_floor(RTL_FROM,cp)
+    if RTL_FROM[i].to_u32() == cp { RTL_TO[i].to_u32() } else { cp }
 }
 
 priv fn rtl_emit(d: [u8], mirror: bool, mut out: std.bytes.Bytes) {
     let i = 0u64
     while i < d.len() {
         let (cp,end) = rtl_decode(d,i)
-        let f = rtl_floor(RTL_FORM,cp)
-        if RTL_FORM[f] == cp { out.push_str(RTL_BASE[f]) }
+        let f = bmp_floor(RTL_FORM,cp)
+        if RTL_FORM[f].to_u32() == cp { out.push_str(RTL_BASE[f]) }
         else if mirror && i == 0 { scalar(mut out,rtl_mirror(cp)) }
         else { out.push_bytes(d[i..end]) }
         i = end
@@ -86,7 +96,7 @@ priv fn rtl_runs(mut v: Vec<Cluster>, base: u32) {
             let after = i+1 < n && v[i+1].kind == 3
             v[i].kind = if (before && after) || (k == 7 && (before || after)) { 3 } else { 0 }
         }
-        if RTL_OPEN[rtl_floor(RTL_OPEN,cp)] == cp {
+        if RTL_OPEN[bmp_floor(RTL_OPEN,cp)].to_u32() == cp {
             if depth < 63 { stack[depth] = i; depth += 1 }
         } else if depth > 0 && rtl_mirror(cp) == v[stack[depth-1]].cp {
             depth -= 1
@@ -242,8 +252,8 @@ priv fn page_evidence(d: [u8]) -> Evidence {
         }
         initial = start
         if cp != 32 && cp != 160 { start = cp == 10 || cp == 13 || cp == 9 || cp == 12 }
-        let f = rtl_floor(RTL_FORM,cp)
-        let shape = if RTL_FORM[f] == cp { RTL_SHAPE[f] } else { 0u32 }
+        let f = bmp_floor(RTL_FORM,cp)
+        let shape = if RTL_FORM[f].to_u32() == cp { RTL_SHAPE[f].to_u32() } else { 0u32 }
         if letter && current {
             if hebrew_final(previous) { heb += 1 }
             if hebrew_final(cp) { heb -= 1 }
@@ -292,8 +302,8 @@ priv fn rtl_cell(d: [u8], order: i32, evidence: Evidence, mut report: OrderRepor
     while i < d.len() {
         let (cp,end) = rtl_decode(d,i)
         let k = bidi_class(cp)
-        let f = rtl_floor(RTL_FORM,cp)
-        if RTL_FORM[f] == cp { forms = true }
+        let f = bmp_floor(RTL_FORM,cp)
+        if RTL_FORM[f].to_u32() == cp { forms = true }
         if k == 5 { controls = true }
         let n = v.len()
         if n > 0 && ((k == 4 && cp != 8204) || (k == 8 && v[n-1].kind != 2) || join || (flag && k == 9)) {
@@ -322,8 +332,8 @@ priv fn rtl_cell(d: [u8], order: i32, evidence: Evidence, mut report: OrderRepor
     let arabic_endings = 0i32
     for j in 0..v.len() {
         let cp = v[j].cp
-        let f = rtl_floor(RTL_FORM,cp)
-        let shape = if RTL_FORM[f] == cp { RTL_SHAPE[f] } else { 0u32 }
+        let f = bmp_floor(RTL_FORM,cp)
+        let shape = if RTL_FORM[f].to_u32() == cp { RTL_SHAPE[f].to_u32() } else { 0u32 }
         let final_letter = hebrew_final(cp)
         let left = j > 0 && v[j-1].kind == 2
         let right = j+1 < v.len() && v[j+1].kind == 2
@@ -383,10 +393,10 @@ priv fn mark_bridge(d: [u8], i: u64) -> bool {
     while left > 0 && (d[left] & 192) == 128 { left -= 1 }
     let (l,_) = rtl_decode(d,left)
     let (r,_) = rtl_decode(d,i+4)
-    let a = rtl_floor(RTL_FORM,l)
-    let b = rtl_floor(RTL_FORM,r)
-    (RTL_FORM[a] == l || (l >= 1568 && l <= 1791)) &&
-    (RTL_FORM[b] == r || (r >= 1568 && r <= 1791)) &&
+    let a = bmp_floor(RTL_FORM,l)
+    let b = bmp_floor(RTL_FORM,r)
+    (RTL_FORM[a].to_u32() == l || (l >= 1568 && l <= 1791)) &&
+    (RTL_FORM[b].to_u32() == r || (r >= 1568 && r <= 1791)) &&
     bidi_class(l) == 2 && bidi_class(r) == 2
 }
 

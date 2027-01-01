@@ -1,0 +1,79 @@
+namespace anydoc
+
+priv fn latin_word(c: u8) -> bool {
+    (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+}
+
+// A discretionary hyphen is ambiguous. Only remove it when the joined
+// spelling occurs independently in this document. Keep the spelling with
+// the hash to verify equality. The dictionary is optional and bounded.
+priv fn collect_words(d: [u8], mut words: Map<u64,str>) {
+    if d.len() > 2097152 || std.bytes.find(d,0,d.len(),"-\n") == d.len() { return }
+    let i = 0u64
+    while i < d.len() && words.len() < 32768 {
+        if !latin_word(d[i]) { i += 1; continue }
+        let a = i
+        while i < d.len() && latin_word(d[i]) { i += 1 }
+        if i-a >= 5 && i-a <= 48 {
+            let h = fingerprint(d[a..i])
+            words.insert(h,std.text.from_utf8_lossy(d[a..i]))
+        }
+    }
+}
+
+priv fn known_wrap(d: [u8], i: u64, words: Map<u64,str>) -> bool {
+    let a = i
+    while a > 0 && i-a < 49 && latin_word(d[a-1]) { a -= 1 }
+    let b = i+2
+    while b < d.len() && b-a < 51 && latin_word(d[b]) { b += 1 }
+    if i-a < 2 || b-i < 4 || b-a > 50 { return false }
+    let word = std.bytes.Bytes.new()
+    word.push_bytes(d[a..i])
+    word.push_bytes(d[i+2..b])
+    let match_word = words.get(fingerprint(word)) ?? ""
+    std.bytes.eq(word,match_word)
+}
+
+// Reflow only prose in the Markdown view. Do not mutate raw page text,
+// explicit tables, alignment separators or code-like vertical spacing.
+priv fn reflow(d: [u8], words: Map<u64,str>) -> str {
+    let out = std.bytes.Bytes.new()
+    let i = 0u64
+    let start = 0u64
+    while i < d.len() {
+        if (i == 0 || d[i-1] == 10) && d[i] == 124 {
+            i = std.bytes.find_byte(d,i,d.len(),10)
+            continue
+        }
+        if d[i] == 45 && i+2 < d.len() && d[i+1] == 10 && latin_word(d[i+2]) &&
+           words.len() > 0 && known_wrap(d,i,words) {
+            out.push_bytes(d[start..i])
+            i += 2
+            start = i
+            continue
+        }
+        if i > 0 && i+2 < d.len() && (d[i] == 32 || d[i] == 10) && d[i-1] > 32 {
+            let right = d[i+1]
+            let next = d[i+2]
+            let punctuation = (right == 44 || right == 46 || right == 59 || right == 58) && next <= 32
+            let hyphen = right == 45 && latin_word(next) && latin_word(d[i-1])
+            if punctuation || hyphen {
+                out.push_bytes(d[start..i])
+                start = i+1
+            }
+            if d[i] == 10 && right == 45 && next == 10 && i+3 < d.len() &&
+               ((latin_word(d[i-1]) && latin_word(d[i+3])) ||
+               (d[i-1] >= 48 && d[i-1] <= 57 && d[i+3] >= 48 && d[i+3] <= 57)) {
+                out.push_bytes(d[start..i])
+                out.push_byte(45)
+                i += 3
+                start = i
+                continue
+            }
+        }
+        i += 1
+    }
+    if start == 0 { return std.text.from_utf8_lossy(d) }
+    out.push_bytes(d[start..])
+    std.text.from_utf8_lossy(out)
+}

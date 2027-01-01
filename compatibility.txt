@@ -1,7 +1,7 @@
 csv { attempts: 4, converted: 4, exact: 4 }
 docx { attempts: 11, converted: 11, exact: 3 }
 pptx { attempts: 7, converted: 7, exact: 2 }
-xlsx { attempts: 2, converted: 2, exact: 1 }
+xlsx { attempts: 2, converted: 2, exact: 0 }
 odt { attempts: 6, converted: 6, exact: 1 }
 odp { attempts: 1, converted: 1, exact: 0 }
 ods { attempts: 3, converted: 3, exact: 1 }

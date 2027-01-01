@@ -57,3 +57,17 @@ for (const [body,expected] of [
 ]) assert.equal(convert(Buffer.from('{\\rtf1\\ansi'+body+'}'),'rtf').trim(),expected)
 const logical='שלום,مرحبا,فارسی,اردو\n123,٤٥٦,۷۸۹,ABC'
 for(const value of logical.split(/[,\n]/)) assert.ok(convert(Buffer.from(logical),'csv').includes(value))
+
+const rtfGrid=Buffer.from(String.raw`{\rtf1\ansi\trowd\intbl A\cell B\cell\row\trowd\intbl 1\cell 2\cell\row}`)
+assert.match(convert(rtfGrid,'rtf'),/\| A \| B \|[\s\S]+\| 1 \| 2 \|/)
+
+// The last sheet contains an XF/RK triple. The final column must agree
+// with the number of packed values before any of the row is emitted.
+const workbook=read('tests/xls/sheet.xls')
+assert.match(convert(workbook,'xls'),/## Merged Grid[\s\S]+\| 1 \| 2 \| 3 \|/)
+const packedRow=workbook.indexOf(Buffer.from('bd001800010000000f0006000000','hex'))
+assert.ok(packedRow>=0)
+workbook.writeUInt16LE(3,packedRow+4+24-2)
+assert.throws(()=>convert(workbook,'xls'))
+const gapRow=convert(read('tests/ods/handmade-gaps.ods'),'ods').split('\n').find(row=>row.startsWith('| left |'))
+assert.equal(gapRow.split('|')[1012].trim(),'column 1012')

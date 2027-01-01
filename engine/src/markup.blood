@@ -50,6 +50,7 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
     let depth = 0u64
     let in_body = false
     let total = 0u64
+    let last_used = 0u64
     loop {
         if out.len() > 64000000 || text.len() > 16777216 { return false }
         let step = scanr.next()?
@@ -67,6 +68,10 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
             if in_formula { formula.push(xml.decode(token.content(b))); continue }
             if capture || (html && in_body) {
                 let s = xml.decode(token.content(b))
+                if k == 4 && in_cell && s.ends_with("​") {
+                    s = std.text.from_utf8_lossy(std.bytes.of_str(s)[..s.len()-3])
+                    if s.is_empty() { continue }
+                }
                 if bold { text.push("**") }
                 if italic { text.push("*") }
                 text.push(s)
@@ -108,6 +113,7 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
                 copies = number(attr(token,b,"number-rows-repeated"))
                 if copies > 1048576 { return false }
                 if copies == 0 { copies = 1 }
+                last_used = 0
                 row_start = out.len()
                 header = true
                 row = true
@@ -214,6 +220,17 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
                     if idx < strings.len() { text = strings[idx].clone() }
                 }
                 if cell_type == "b" && k == 5 { text = if text == "1" { "TRUE" } else { "FALSE" } }
+                // ODS fills the unused tail of a sheet with repeated blank
+                // cells. Defer gaps until a following value needs them.
+                if k == 8 {
+                    if text.is_empty() {
+                        col += repeat
+                        in_cell = false
+                        continue
+                    }
+                    while last_used < col { out.push_str("  |"); last_used += 1 }
+                    last_used = col+repeat
+                }
                 total += repeat * (text.len()+4)
                 if total > 64000000 { return false }
                 for _i in 0..repeat { cell(mut out,text) }
@@ -222,6 +239,14 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
                 in_cell = false
             }
             if tr && row {
+                if k == 8 {
+                    if last_used == 0 {
+                        out.resize(row_start,0)
+                        row = false
+                        continue
+                    }
+                    col = last_used
+                }
                 if first { width = col }
                 while col < width { out.push_str("  |"); col += 1 }
                 out.push_byte(10)

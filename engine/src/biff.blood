@@ -5,7 +5,9 @@ priv fn rk(bits: u64) -> str {
         if bits >= 2147483648 { (bits/4).to_f64()-1073741824.0 } else { (bits/4).to_f64() }
     } else { std.f64.from_bits((bits & 4294967292) << 32) }
     if (bits & 1) != 0 { v = v/100.0 }
-    "$v"
+    let value = "$v"
+    if value.ends_with(".0") { return std.text.from_utf8_lossy(std.bytes.of_str(value)[..value.len()-2]) }
+    value
 }
 
 priv fn xlstr(b: [u8], p: u64) -> str {
@@ -44,12 +46,35 @@ priv fn shared_table(d: [u8], mut strings: Vec<str>) -> bool {
     true
 }
 
+// Scalar and packed BIFF records share row boundaries, hidden columns
+// and sparse-cell padding.
+priv struct SheetCursor {
+    row: u64 = 0
+    col: u64 = 0
+    first: bool = true
+}
+
+priv fn sheet_value(mut cursor: SheetCursor, r: u64, c: u64, value: str, excluded: [u8], mut out: std.bytes.Bytes) -> bool {
+    if c >= 16384 { return false }
+    if excluded[c] != 0 { return true }
+    if cursor.col > 0 && (r != cursor.row || c < cursor.col) {
+        out.push_byte(10)
+        if cursor.first { rule(mut out,cursor.col); cursor.first = false }
+        cursor.col = 0
+    }
+    cursor.row = r
+    if cursor.col == 0 { out.push_byte('|') }
+    while cursor.col < c { out.push_str("  |"); cursor.col += 1 }
+    cell(mut out,value)
+    cursor.col += 1
+    out.len() <= 64000000
+}
+
 priv fn biff(d: [u8], modern: bool, mut strings: Vec<str>, mut out: std.bytes.Bytes) -> bool {
     let pos = 0u64
-    let row = 0u64
+    let cursor = SheetCursor {}
+    let sheets = Map.new<u64,str>()
     let pending = 0u64
-    let col = 0u64
-    let first = true
     let hidden = false
     let excluded = std.bytes.Bytes.zeroed(16384)
     while pos < d.len() {
@@ -72,6 +97,26 @@ priv fn biff(d: [u8], modern: bool, mut strings: Vec<str>, mut out: std.bytes.By
             if !shared_table(b,mut strings) { return false }
             continue
         }
+        // BOUNDSHEET points to the sheet BOF by absolute stream offset.
+        // Reading names in record order alone swaps reordered worksheets.
+        if !modern && id == 133 && len >= 8 && b[5] == 0 {
+            let wide = (b[7] & 1) != 0
+            let end = 8+b[6].to_u64()*if wide { 2u64 } else { 1u64 }
+            if end > len || sheets.len() >= 4096 { return false }
+            sheets.insert(longword(b,0),plain(b[8..end],wide,false))
+            continue
+        }
+        if !modern && id == 2057 {
+            let label = sheets.get(pos-len-4) ?? ""
+            if !label.is_empty() {
+                if cursor.col > 0 {
+                    out.push_byte(10)
+                    if cursor.first { rule(mut out,cursor.col) }
+                }
+                cursor = SheetCursor {}
+                paragraph(mut out,label,2,false)
+            }
+        }
         if !modern && id == 47 { return false }
         if modern && id == 0 {
             pending = longword(b,0)
@@ -89,6 +134,16 @@ priv fn biff(d: [u8], modern: bool, mut strings: Vec<str>, mut out: std.bytes.By
         if hidden { continue }
         let r = if modern { pending } else { word(b,0) }
         let c = if modern { longword(b,0) } else { word(b,2) }
+        // MULRK has a six-byte XF/RK pair for each column in the span.
+        if !modern && id == 189 {
+            if len < 12 || len%6 != 0 { return false }
+            let count = (len-6)/6
+            if c+count > 256 || word(b,len-2)+1 != c+count { return false }
+            for i in 0..count {
+                if !sheet_value(mut cursor,r,c+i,rk(longword(b,6+6*i)),excluded,mut out) { return false }
+            }
+            continue
+        }
         let value = ""
         let offset = if modern { 8u64 } else { 6u64 }
         if (modern && id == 7) || (!modern && id == 253) {
@@ -106,22 +161,11 @@ priv fn biff(d: [u8], modern: bool, mut strings: Vec<str>, mut out: std.bytes.By
             if len <= offset { return false }
             value = if b[offset] == 0 { "FALSE" } else { "TRUE" }
         } else { continue }
-        if c >= 16384 { return false }
-        if excluded.view_of()[c] != 0 { continue }
-        if col > 0 && (r != row || c < col) {
-            out.push_byte(10)
-            if first { rule(mut out,col); first = false }
-            col = 0
-        }
-        row = r
-        if col == 0 { out.push_byte('|') }
-        while col < c { out.push_str("  |"); col += 1 }
-        cell(mut out,value)
-        col += 1
+        if !sheet_value(mut cursor,r,c,value,excluded,mut out) { return false }
     }
-    if col > 0 {
+    if cursor.col > 0 {
         out.push_byte(10)
-        if first { rule(mut out,col) }
+        if cursor.first { rule(mut out,cursor.col) }
     }
     true
 }

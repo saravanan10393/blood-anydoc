@@ -85,3 +85,29 @@ jobs:
           npm test
           python3 tests/office.py
           node tests/compare.mjs | diff -u compatibility.txt -
+  agentdocbench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: everruns/markkit
+          ref: 7c56b66417adf43cacc042b6a58440572b2c0626
+          path: markkit-eval
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install benchmark dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress
+          python3 -m pip install --require-hashes -r markkit-eval/scripts/public_benchmarks/requirements.txt
+      - name: Replay pinned PDFs and Office documents
+        run: python3 evaluation/agentdoc/check.py markkit-eval

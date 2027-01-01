@@ -1,0 +1,273 @@
+namespace anydoc
+
+// Compare text origins in page space. Keep the original local coordinates
+// for the public run API. Signed numbers can be painted in two operations.
+priv fn page_runs(source: [pdf.Run]) -> Vec<pdf.Run> {
+    let result = Vec.new<pdf.Run>()
+    for r in source {
+        let m = r.matrix
+        if !m.valid { return [] }
+        let x = m.x+r.x*m.sx
+        let y = m.y+r.y*m.sy
+        let size = r.size*m.sx
+        if result.len() > 0 {
+            let i = result.len()-1
+            let prev = result[i]
+            if (prev.text == "-" || prev.text == "+" || prev.text == "$") &&
+               distance(y,prev.y) < 1.5 && x >= prev.x && x-prev.x < size &&
+               grid_value(r.text) {
+                result[i].text.push(r.text)
+                result[i].end_x = m.x+r.end_x*m.sx
+                continue
+            }
+        }
+        result.push(pdf.Run { x, y, size, advance: r.advance*m.sx, end_x: m.x+r.end_x*m.sx, text: r.text.clone() })
+    }
+    result
+}
+
+// A header supplies candidate left edges. Promote them to a table only
+// when the following rows independently support every edge. Missing
+// values are represented by empty cells, never shifted into a neighbour.
+priv fn anchored_grid(runs: [pdf.Run], rows: [GridRow], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let h = rows[i]
+    let width = h.end-h.begin
+    if width < 3 || width > 24 || i+3 >= rows.len() || h.values != 0 { return i }
+    let seen = [0u64;24]
+    let count = 0u64
+    let sparse = false
+    let end = i
+    while end < rows.len() && end-i < 128 {
+        let row = rows[end]
+        let n = row.end-row.begin
+        if n < 2 || n > width { break }
+        if end > i {
+            let dy = distance(runs[row.begin].y,runs[rows[end-1].begin].y)
+            if dy < 3.0 || dy > 36.0 { break }
+        }
+        let col = 0u64
+        let ok = true
+        for k in row.begin..row.end {
+            let r = runs[k]
+            if r.text.len() > 128 || r.text.contains("\n") || r.text.contains("\t") ||
+               (k > row.begin && r.x < runs[k-1].x+14.0) { ok = false; break }
+            while col < width && runs[h.begin+col].x < r.x-3.0 { col += 1 }
+            if col == width || distance(runs[h.begin+col].x,r.x) > 3.0 { ok = false; break }
+            col += 1
+        }
+        if !ok { break }
+        if n < width { sparse = true }
+        col = 0
+        for k in row.begin..row.end {
+            while runs[h.begin+col].x < runs[k].x-3.0 { col += 1 }
+            seen[col] += 1
+            if amount(runs[k].text) { count += 1 }
+            col += 1
+        }
+        end += 1
+    }
+    if !sparse || end-i < 4 || count < 3 { return i }
+    for j in 0..width { if seen[j] < 2 { return i } }
+    for j in i..end {
+        let k = rows[j].begin
+        for c in 0..width {
+            if c > 0 { out.push_byte(9) }
+            if k < rows[j].end && distance(runs[k].x,runs[h.begin+c].x) <= 3.0 {
+                out.push_str(runs[k].text)
+                k += 1
+            }
+        }
+        out.push_byte(10)
+    }
+    end
+}
+
+// Financial statements often paint the stub as several runs, followed
+// by a regular band of right-aligned measures. Require at least three
+// baselines and five stable numeric positions before splitting any row.
+priv fn measure_start(runs: [pdf.Run], row: GridRow) -> u64 {
+    let k = row.end
+    while k > row.begin {
+        let r = runs[k-1]
+        if !grid_value(r.text) && !amount(r.text) && r.text != "+" { break }
+        if k < row.end && runs[k].x-r.x < 4.0 { break }
+        k -= 1
+    }
+    k
+}
+
+priv fn dense_grid(runs: [pdf.Run], rows: [GridRow], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let h = rows[i]
+    let a = measure_start(runs,h)
+    let width = h.end-a
+    let indexed = width >= 3 && a == h.begin+2 && grid_value(runs[h.begin].text)
+    if (width < 5 && !indexed) || width > 32 { return i }
+    let stub = a > h.begin
+    let j = i+1
+    while j < rows.len() && j-i < 160 {
+        let r = rows[j]
+        let b = measure_start(runs,r)
+        let dy = distance(runs[r.begin].y,runs[rows[j-1].begin].y)
+        if dy < 3.0 || dy > 36.0 || r.end-b != width || (b > r.begin) != stub { break }
+        if indexed && (b != r.begin+2 || !grid_value(runs[r.begin].text)) { break }
+        let valid = true
+        for k in 0..width {
+            let x = runs[b+k].x
+            if distance(x,runs[a+k].x) > 21.0 ||
+                (k > 0 && x < runs[a+k-1].x+3.0) ||
+                (k+1 < width && x > runs[a+k+1].x-3.0) { valid = false; break }
+        }
+        if !valid { break }
+        j += 1
+    }
+    if j-i < 3 { return i }
+    for n in i..j {
+        let r = rows[n]
+        for k in r.begin..r.end {
+            if k > r.begin {
+                if indexed || k >= r.end-width { out.push_byte(9) }
+                else {
+                    let left = runs[k-1]
+                    if left.text.byte(left.text.len()-1) <= 32 || grid_value(left.text) || runs[k].x-left.end_x > left.size*0.4 { out.push_byte(32) }
+                }
+            }
+            out.push_str(runs[k].text)
+        }
+        out.push_byte(10)
+    }
+    j
+}
+
+// Two-column forms and specification lists can wrap both cells. In
+// paint order, a return to the left guide closes a row only after a
+// value has appeared. Reject prose columns without repeated quantities
+// or explicit list markers. The caller has already verified byte order.
+priv fn paired_fields(runs: [pdf.Run], rows: [GridRow], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let origin = runs[rows[i].begin]
+    if origin.text.len() > 96 || grid_value(origin.text) || origin.size < 4.0 { return i }
+    let edge = origin.x
+    let guide = edge+60.0
+    let j = i
+    let second = false
+    let marked = 0u64
+    let amounts = 0u64
+    let numeric = false
+    let value_bytes = 0u64
+    let value_parts = 0u64
+    let label = false
+    let count = 0u64
+    let first = true
+    let buf = std.bytes.Bytes.new()
+    let boundary = i
+    let last = 0u64
+    let prev = rows[i].begin
+    while j < rows.len() && j-i < 96 && rows[j].end-rows[i].begin <= 192 {
+        let row = rows[j]
+        let start = runs[row.begin]
+        let left = distance(start.x,edge) <= 3.0
+        if j != i {
+            let delta = runs[prev].y-start.y
+            if (delta < -12.0 && !(label && !second && !left && delta >= -48.0)) || delta > 46.0 { break }
+            if left && second {
+                if !label && (value_bytes > 45 || value_parts > 4) { return i }
+                value_bytes = 0
+                value_parts = 0
+                if numeric { amounts += 1 }
+                if label { marked += 1 }
+                count += 1
+                buf.push_byte(10)
+                boundary = j
+                last = buf.len()
+                if marked >= 3 && !start.text.starts_with("•") && !grid_value(start.text) { second = false; break }
+                first = true
+                second = false
+                numeric = false
+                label = false
+            }
+        }
+        let valid = true
+        for k in row.begin..row.end {
+            let r = runs[k]
+            if r.text.len() > 180 || r.text.contains("\n") || r.text.contains("\t") ||
+               r.x < edge-3.0 || (r.x < guide && distance(r.x,edge) > 4.0 && !label) { valid = false; break }
+            let right = r.x >= guide
+            if !right && second { valid = false; break }
+            if right {
+                value_bytes += r.text.len()
+                value_parts += 1
+                if second && !label && amount(r.text) && amount(runs[prev].text) { valid = false; break }
+            }
+            if !right && (r.text.starts_with("•") ||
+                (r.text.len() <= 4 && grid_value(r.text))) { label = true }
+            if right && !second {
+                if first || distance(r.y,runs[prev].y) > (if label { 48.0 } else { 34.0 }) { valid = false; break }
+                buf.push_byte(9)
+                second = true
+            } else if !first { buf.push_byte(32) }
+            if right && value_parts == 1 && r.text.len() <= 32 && (r.text.byte(0) == 36 || (r.text.byte(0) >= 48 && r.text.byte(0) <= 57)) {
+                for c in std.bytes.of_str(r.text) {
+                    if c >= 48 && c <= 57 { numeric = true }
+                }
+            }
+            buf.push_str(r.text)
+            prev = k
+            first = false
+        }
+        if !valid { break }
+        j += 1
+    }
+    if second && (j == rows.len() || j > i && distance(runs[prev].y,runs[rows[j].begin].y) > 46.0) {
+        if numeric { amounts += 1 }
+        if label { marked += 1 }
+        count += 1
+        buf.push_byte(10)
+        boundary = j
+        last = buf.len()
+    }
+    if count < 3 || (amounts+1 < count && marked+1 < count) { return i }
+    out.push_bytes(buf.view_of()[..last])
+    boundary
+}
+
+// A cell made of many glyph runs can still have an explicit separator
+// before its first run. Check these boundaries against a sequence of
+// physical baselines before treating the lines as a rectangular grid.
+priv fn separated_rows(d: [u8], runs: [pdf.Run], rows: [GridRow], offsets: [u64], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let guides = [0.0f64;16]
+    let buf = std.bytes.Bytes.new()
+    let width = 0u64
+    let j = i
+    while j < rows.len() && j-i < 64 {
+        let row = rows[j]
+        if row.end-row.begin < 4 || row.end-row.begin > 64 { break }
+        let old = buf.len()
+        let n = 0u64
+        let ok = true
+        let start = offsets[row.begin]
+        for k in row.begin..row.end {
+            let p = offsets[k]
+            if k > row.begin && runs[k].x < runs[k-1].x { ok = false; break }
+            if k > row.begin && d[p-1] != 10 && d[p-1] != 9 { continue }
+            let x = runs[k].x
+            if n == 16 || (n > 0 && x-guides[n-1] < 24.0) ||
+               (j > i && (n >= width || distance(x,guides[n]) > 21.0)) { ok = false; break }
+            if j == i { guides[n] = x }
+            if n > 0 {
+                buf.push_bytes(d[start..p-1])
+                buf.push_byte(9)
+                start = p
+            }
+            n += 1
+        }
+        if !ok || n < 4 || (j > i && width != n) { buf.resize(old,0); break }
+        width = n
+        let b = offsets[row.end]
+        while b > start && d[b-1] <= 32 { b -= 1 }
+        buf.push_bytes(d[start..b])
+        buf.push_byte(10)
+        j += 1
+    }
+    if j-i < 4 { return i }
+    out.push_bytes(buf.view_of())
+    j
+}

@@ -18,12 +18,19 @@ priv fn noto_revision(d: [u8]) -> bool {
     false
 }
 
-priv fn noto_lookup(key: u32) -> u32 {
+priv fn noto_lookup(pair: u32) -> u32 {
+    let glyph = pair & 65535
+    let mark = pair >> 16
+    if glyph >= 2048 { return 0 }
+    let rank = 0u64
+    while rank < URDU_MARK.len() && URDU_MARK[rank].to_u32() < mark { rank += 1 }
+    if rank == URDU_MARK.len() || URDU_MARK[rank].to_u32() != mark { return 0 }
+    let key = (rank.to_u32()*2048+glyph).to_u16()
     let lo = 0u64
     let hi = URDU_KEY.len()
     while lo < hi {
         let mid = (lo+hi)/2
         if URDU_KEY[mid] < key { lo = mid+1 } else { hi = mid }
     }
-    if lo < URDU_KEY.len() && URDU_KEY[lo] == key { URDU_UNICODE[lo] } else { 0 }
+    if lo < URDU_KEY.len() && URDU_KEY[lo] == key { URDU_UNICODE[lo].to_u32() } else { 0 }
 }

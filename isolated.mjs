@@ -2,7 +2,7 @@
 import {Worker} from 'node:worker_threads'
 
 export function convertIsolated(data,{timeoutMs=30000,signal,format,json=false,
-  layout='raw',rtl,targetPages='',includeNotes=false,includeWordExtras=false,structured=false,maxWords=256,stripHeaders=false}={}) {
+  layout,rtl,targetPages='',includeNotes=false,includeWordExtras=false,structured=false,maxWords=256,stripHeaders=false}={}) {
   return new Promise((resolve,reject)=>{
     if(!(data instanceof Uint8Array) || !data.length || data.length>32*1024*1024)
       throw RangeError('Expected 1 byte to 32 MiB')
@@ -10,7 +10,7 @@ export function convertIsolated(data,{timeoutMs=30000,signal,format,json=false,
       throw RangeError('Invalid timeout')
     if(signal?.aborted) throw signal.reason
     if(includeWordExtras && (json || structured)) throw TypeError("Word extras require Markdown")
-    if(structured && (json || targetPages || includeNotes || layout!=='raw')) throw TypeError('Conflicting document options')
+    if(structured && (json || targetPages || includeNotes || (layout!==undefined && layout!=='raw'))) throw TypeError('Conflicting document options')
     if(json && (includeNotes || (format && format!=='pdf'))) throw TypeError('JSON requires PDF')
     if(!json && targetPages) throw TypeError('targetPages requires JSON')
     const bytes=Uint8Array.from(data)

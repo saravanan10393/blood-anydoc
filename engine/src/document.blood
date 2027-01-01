@@ -10,6 +10,7 @@ priv fn fingerprint(d: [u8]) -> u64 {
 }
 
 priv struct ChunkState {
+    words: Map<u64,str> = Map.new<u64,str>()
     budget: u64
     page: u64
     ordinal: u64 = 0

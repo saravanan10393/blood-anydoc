@@ -163,7 +163,7 @@ Run `npm pack` for the versioned Node/browser package. Install the local tarball
 
 ## Layout and quality
 
-The library defaults to `layout: 'raw'`. Choose `auto` in the API or CLI for page-level diagnostics, Markdown and table arrays. The studio starts in auto mode. These options are PDF-only.
+PDF Markdown defaults to automatic layout in JavaScript, the isolated worker, the CLI, Python and the studio. This can change spaces, line breaks and table formatting. To skip layout analysis, pass `{layout: 'raw'}`, `--layout raw` or Python’s `layout='raw'`. Page APIs and CLI JSON still default to raw. Choose `auto` explicitly for page-level diagnostics and table arrays. These layout options are PDF-only.
 
 ```js
 const report = engine.pdfPages(bytes, {layout:'auto', targetPages:'1-2'})

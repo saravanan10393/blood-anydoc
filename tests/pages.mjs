@@ -431,3 +431,15 @@ assert.equal(pdfPages(joinedUrdu,{rtl:'preserve'}).pages[0].text,'؟رھگےکن
 const groupedAmounts=readTables('North\n14,900 1,350 0 16,250\nSouth\n1,800 2,700 0 4,500\nEast\n2,225 1,499 0 3,724')
 assert.deepEqual(groupedAmounts[0][1],['South','1,800','2,700','0','4,500'])
 console.log('Alternate glyphs, displaced marks, bidirectional headings and packed values passed.')
+
+// A partial ToUnicode map wins on conflicts but leaves other Differences usable.
+assert.equal(mapped('414243','1 beginbfchar <41> <03A9> endbfchar',
+  '/Subtype /Type1 /Encoding << /Differences [65 /A /B /fi] >>'),'ΩBfi')
+const sparseGrid=[['Key','Q1','Q2','Q3'],['A','1','','2'],['B','','3','4'],['C','5','6','']]
+const sparse=sample(sparseGrid.flatMap((row,i)=>row.map((text,j)=>text?
+  'q 1 0 0 1 '+(20+j*80)+' '+(700-i*18)+' cm BT /F1 10 Tf 0 0 Td ('+text+') Tj ET Q':'')).join('\n'))
+assert.deepEqual(pdfPages(sparse,{layout:'auto'}).pages[0].tables,[sparseGrid])
+assert.equal(toMarkdownBytes(sparse),toMarkdownBytes(sparse,'pdf',{layout:'auto'}))
+assert.equal(pdfPages(sparse).pages[0].text,toMarkdownBytes(sparse,'pdf',{layout:'raw'}).trim())
+const brokenWord=sample('BT /F1 10 Tf 20 700 Td (a layout lay-) Tj 0 -14 Td (out revisited) Tj ET')
+assert.match(toMarkdownBytes(brokenWord),/layout layout revisited/)

@@ -1,5 +1,7 @@
 # Blood AnyDoc vs Firecrawl AnyDoc
 
+See the [AgentDocBench replay](evaluation/agentdoc/README.md) for current quality and timing against Markit and Markkit.
+
 This timing snapshot is from commit [d775789](https://github.com/saravanan10393/blood-anydoc/tree/d775789), before page-level PDF extraction was added. See [LiteParse comparison](LITEPARSE.md) for PDF text quality.
 
 Both implementations run from Wasm on Node.js 24.22.3, Linux x64, AMD EPYC 7763. The reference is @firecrawl/anydoc-wasm 0.2.5 from package-lock.json. Blood uses 0.0.27 with optimization level 3 and full LTO. The benchmarked Blood module is 553211 bytes with zero imports.

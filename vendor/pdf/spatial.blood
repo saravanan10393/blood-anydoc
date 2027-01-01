@@ -8,6 +8,8 @@ pub struct Run {
     pub size: f64
     pub end_x: f64
     pub text: str
+    pub advance: f64 = 0.0
+    pub matrix: AxisMatrix = AxisMatrix {}
 }
 
 @derive(Copy)
@@ -38,7 +40,10 @@ priv fn position_run(mut res: TextResources, st: TextState, d: [u8]) {
     let chars = 0u64
     for c in std.bytes.of_str(text) { if (c & 192) != 128 { chars += 1 } }
     res.positions_left -= 1
-    res.spatial.runs.push(Run { x: st.tm_x, y: st.tm_y, size, end_x: st.tm_x+size*chars.to_f64()*0.5, text: text.clone() })
+    let measured = if st.known_width && !st.stretched && st.measured > 0.0 {
+        st.measured*st.tm_scale
+    } else { 0.0 }
+    res.spatial.runs.push(Run { advance: measured, matrix: st.matrix, x: st.tm_x, y: st.tm_y, size, end_x: st.tm_x+size*chars.to_f64()*0.5, text: text.clone() })
 }
 
 // Record explicit rectangle operators only in stroked paths. Never read
@@ -88,4 +93,57 @@ pub fn info_string(data: [u8], mut doc: Doc, key: str) -> str fails { Error } {
     let raw = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
     if raw.contains("�") { return "" }
     raw
+}
+
+// The public geometry API reports local coordinates. For layout, carry
+// the axis-aligned graphics transform across BT/ET and saved contexts.
+// A rotated, skewed or unbounded context cannot provide horizontal guides.
+@derive(Copy)
+pub struct AxisMatrix {
+    pub sx: f64 = 1.0
+    pub sy: f64 = 1.0
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub valid: bool = true
+}
+
+priv struct GraphicsStack {
+    current: AxisMatrix = AxisMatrix {}
+    saved: Vec<AxisMatrix> = []
+    disabled: bool = false
+}
+
+priv fn graphics_between(stream: [u8], start: u64, end: u64, mut g: GraphicsStack) fails { Error } {
+    if g.disabled || start >= end { return }
+    let lexer = Lexer.new(start,end)
+    let args = [0.0f64;6]
+    let n = 0u64
+    loop {
+        let token = next_token(stream,mut lexer)?
+        if token.kind is .Eof { break }
+        if token.kind is .Int(v) && n < 6 { args[n] = v.to_f64(); n += 1; continue }
+        if token.kind is .Real && n < 6 { args[n] = parse_pdf_real(stream,token.start,token.end); n += 1; continue }
+        if token.kind is .Kw {
+            let op = stream[token.start..token.end]
+            if std.bytes.eq(op,"BI") { g.disabled = true; return }
+            if std.bytes.eq(op,"q") {
+                if g.saved.len() >= 128 { g.disabled = true; return }
+                g.saved.push(g.current)
+            } else if std.bytes.eq(op,"Q") {
+                g.current = g.saved.pop() catch { _ => { g.disabled = true; return } }
+            } else if std.bytes.eq(op,"cm") {
+                if n != 6 || args[1] != 0.0 || args[2] != 0.0 { g.current.valid = false }
+                g.current.x += g.current.sx*args[4]
+                g.current.y += g.current.sy*args[5]
+                g.current.sx *= args[0]
+                g.current.sy *= args[3]
+                if !(g.current.sx > 0.00001 && g.current.sx < 10000.0 &&
+                    f64_abs(g.current.sy) > 0.00001 && f64_abs(g.current.sy) < 10000.0 &&
+                    f64_abs(g.current.x) < 1000000.0 && f64_abs(g.current.y) < 1000000.0) {
+                    g.current.valid = false
+                }
+            }
+        }
+        n = 0
+    }
 }
