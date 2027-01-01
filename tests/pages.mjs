@@ -443,3 +443,28 @@ assert.equal(toMarkdownBytes(sparse),toMarkdownBytes(sparse,'pdf',{layout:'auto'
 assert.equal(pdfPages(sparse).pages[0].text,toMarkdownBytes(sparse,'pdf',{layout:'raw'}).trim())
 const brokenWord=sample('BT /F1 10 Tf 20 700 Td (a layout lay-) Tj 0 -14 Td (out revisited) Tj ET')
 assert.match(toMarkdownBytes(brokenWord),/layout layout revisited/)
+
+const textLines=lines=>sample('BT /F1 10 Tf 25 710 Td '+lines.map(s=>'('+s+') Tj').join(' 0 -15 Td ')+' ET')
+const financial=textLines(['First....$1 $2 $3','Second....$4 $5 $6','Third....$7 $8 $9'])
+assert.deepEqual(pdfPages(financial,{layout:'auto'}).pages[0].tables,
+  [[['First','$1','$2','$3'],['Second','$4','$5','$6'],['Third','$7','$8','$9']]])
+assert.match(toMarkdownBytes(financial,'pdf',{layout:'raw'}),/First\.\.\.\./)
+const thousands=textLines(['Apples','Pears','Dates'].map(label=>label+'\\t15 400\\t12 300\\t11 200'))
+assert.deepEqual(pdfPages(thousands,{layout:'auto'}).pages[0].tables[0][0],['Apples','15 400','12 300','11 200'])
+const splitWords=textLines(['inter-','national international','Funding and F unding','MT evaluation and MTevaluation'])
+assert.match(toMarkdownBytes(splitWords),/Funding and Funding/)
+assert.match(toMarkdownBytes(splitWords),/MT evaluation/)
+assert.match(toMarkdownBytes(textLines(['a temperature of -24 degrees'])),/of -24 degrees/)
+const caps=textLines(['T','able of contents','where E','B','represents an entity','3.','T','reasury'])
+assert.match(toMarkdownBytes(caps),/^Table of contents/)
+assert.match(toMarkdownBytes(caps),/B\nrepresents/)
+assert.match(toMarkdownBytes(caps),/Treasury/)
+assert.doesNotMatch(toMarkdownBytes(textLines(['separate words','A','product'])) ,/Aproduct/)
+const headers=sample([
+  [140,700,'First'],[140,688,'year'],[240,700,'Second'],[240,688,'year'],[340,700,'Last'],[340,688,'year'],
+  [20,674,'Alpha\\t1\\t2\\t3'],[20,660,'Beta\\t4\\t5\\t6'],[20,646,'Gamma\\t7\\t8\\t9']
+].map(([x,y,t])=>'BT /F1 10 Tf '+x+' '+y+' Td ('+t+') Tj ET').join('\n'))
+assert.deepEqual(pdfPages(headers,{layout:'auto'}).pages[0].tables[0][0],['','First year','Second year','Last year'])
+const compounds=textLines(['Online instructions','On line 4','Enter on line 7','Read each line'])
+assert.match(toMarkdownBytes(compounds),/On line 4/)
+assert.match(toMarkdownBytes(textLines(['off schedule','number of f entries','use of f'])),/of f entries/)

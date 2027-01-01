@@ -56,6 +56,18 @@ checks['manual Urdu phrase recovery']=(sum(r['blood']['ordered'] for r in manual
 checks['expanded reading order']=(sum(r['blood'] for r in audit)/26,.60,.99)
 checks['additional manual Urdu token recall']=(sum(r['blood']['matched'] for r in extra)/176,.84,.99)
 checks['additional manual Urdu phrase recovery']=(sum(r['blood']['ordered'] for r in extra)/21,.60,.99)
+# Keep the small digital Markdown benchmark separate from page token
+# agreement. A scan has no usable text layer for this engine.
+agent = read('../agentdoc/scores.json')
+assert agent['wasm'] == sha, 'refresh AgentDocBench for the current Wasm'
+digital = [modes['auto'] for name,modes in agent['scores'].items()
+           if name.endswith('.pdf') and not name.startswith('scan-')]
+assert len(agent['scores']) == 52 and len(digital) == 20
+for metric, floor, target in [('document_score',.90,.95), ('text_f1',.96,.99),
+                               ('sentences',.89,.95), ('table_cells_f1',.76,.85)]:
+    values = [r[metric] for r in digital if metric in r]
+    assert len(values) == (18 if metric == 'table_cells_f1' else 20)
+    checks['AgentDocBench '+metric] = (sum(values)/len(values),floor,target)
 failed=[]
 for k,(value,floor,target) in checks.items():
     print(f'{k} {value:.2%} (candidate floor {floor:.1%}, production target {target:.1%})')

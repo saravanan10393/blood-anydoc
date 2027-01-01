@@ -22,6 +22,10 @@ priv fn paragraph(mut out: std.bytes.Bytes, text: str, level: u64, bullet: bool)
 }
 
 priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes) -> bool fails { xml.Error } {
+    scan_named(data,k,"",mut strings,mut out)?
+}
+
+priv fn scan_named(data: [u8], k: i32, name: str, mut strings: Vec<str>, mut out: std.bytes.Bytes) -> bool fails { xml.Error } {
     let scanr = xml.Scanner.new()
     let cursor = 0u64
     let text = ""
@@ -220,6 +224,15 @@ priv fn scan(data: [u8], k: i32, mut strings: Vec<str>, mut out: std.bytes.Bytes
                     if idx < strings.len() { text = strings[idx].clone() }
                 }
                 if cell_type == "b" && k == 5 { text = if text == "1" { "TRUE" } else { "FALSE" } }
+                // A single sheet often repeats its name in the leading
+                // cell. Decide before committing the first row or padding.
+                if k == 5 && first && col == 0 && !name.is_empty() &&
+                   text != name && !text.starts_with("$name ") {
+                    out.resize(row_start,0)
+                    paragraph(mut out,name,2,false)
+                    row_start = out.len()
+                    out.push_byte(124)
+                }
                 // ODS fills the unused tail of a sheet with repeated blank
                 // cells. Defer gaps until a following value needs them.
                 if k == 8 {

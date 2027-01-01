@@ -1,6 +1,6 @@
 # Blood AnyDoc accuracy assessment
 
-**Use with review.** The 99% general and RTL targets and 95% table recall target remain open. The parser uses Blood 0.0.28, zero Wasm imports and no OCR. Wasm grew from 986,897 to 999,551 bytes relative to [b892b1d](https://github.com/saravanan10393/blood-anydoc/tree/b892b1d/evaluation/release). See [AgentDocBench](../agentdoc/README.md) for the separate automatic Markdown comparison. The four-engine sample, Office timing and paired timing files here describe the earlier build.
+**Use with review.** The 99% general and RTL targets and 95% table recall target remain open. The parser uses Blood 0.0.28, zero Wasm imports and no OCR. Wasm shrank from 986,897 to 894,817 bytes relative to [b892b1d](https://github.com/saravanan10393/blood-anydoc/tree/b892b1d/evaluation/release). See [AgentDocBench](../agentdoc/README.md) for the separate automatic Markdown comparison. The build now uses `--opt s` with full LTO. The four-engine sample, Office timing and paired timing files here describe the earlier build.
 
 ## General text
 
@@ -13,7 +13,7 @@ The [first run](scores.csv) and [extension](extra/scores.csv) cover 15,032 uniqu
 | Empty results | 271 | 271 | 276 |
 | Errors | 0 | 0 | 0 |
 
-1,393 files gained 10,061 token matches in total. None lost matches. Across 14,754 nonempty pairs median page API time per PDF was 0.648 ms for Blood and 19.667 ms for LiteParse. Separate runs on shared hardware cannot establish a speedup. Run `python evaluation/release/combined.py` to pool the scores.
+1,393 files gained 10,061 token matches in total. None lost matches. Across 14,754 nonempty pairs median page API time per PDF was 0.590 ms for Blood and 19.667 ms for LiteParse. Separate runs on shared hardware cannot establish a speedup. Run `python evaluation/release/combined.py` to pool the scores.
 
 ## Manually checked Urdu
 
@@ -38,9 +38,9 @@ The [separate reading-order check](reading-order.json) replaces those two labels
 
 ## Table structure
 
-Across 67 ICDAR PDFs, Blood detected tables in 59 and recovered 19,860 of 22,349 labeled adjacent-cell pairs, up from 19,825. Recall rose from 88.71% to 88.86%. Precision fell from 96.50% to 96.41% on 20,599 predictions. No labeled document lost correct pairs. The [scorer](../structure.py) excludes spanning and empty cells and pools tables per page.
+Across 67 ICDAR PDFs, Blood detected tables in 59 and recovered 19,911 of 22,349 labeled adjacent-cell pairs, up from 19,825. Recall rose from 88.71% to 89.09%. Precision rose from 96.50% to 96.75% on 20,579 predictions. No labeled document lost correct pairs. The [scorer](../structure.py) excludes spanning and empty cells and pools tables per page.
 
-Reaching 95% requires 1,372 more correct pairs. Of 2,489 misses, 1,785 had both sequences in text only, 254 had both cells found and 450 lacked a sequence in text. Two encrypted files in the separate 47-file split still fail. See [per-file results](structure.csv) and [diagnostics](structure.txt).
+Reaching 95% requires 1,321 more correct pairs. Of 2,438 misses, 1,725 had both sequences in text only, 263 had both cells found and 450 lacked a sequence in text. Two encrypted files in the separate 47-file split still fail. See [per-file results](structure.csv) and [diagnostics](structure.txt).
 
 ## Repeat the evaluation
 
@@ -79,4 +79,4 @@ python "$repo/evaluation/release/urdu.py" --extra > urdu-extra-results.json
 
 For the separate ICDAR corpus, run `evaluation/layout.mjs` then `evaluation/structure.py` from the prepared [Camelot workspace](../RELEASE.md). For synthetic cases use the [FriBidi generator](../RTL.md).
 
-Run `python evaluation/release/check.py` from the checkout to validate the recorded scores and binary hash. Candidate CI now applies the 84% token floor separately to the manually scored Urdu sets and the remaining 23 PDFs scored against PyMuPDF. The historical 26-file score is displayed. Use `--legacy` to enforce the original candidate floor, which fails. The production check still enforces all original thresholds and the manual checks. This checks a snapshot. It cannot replace corpus replay. The stricter `--production` command currently fails on general recall, RTL recall and phrase order, and table recall. Do not lower those targets to approve a release.
+Run `python evaluation/release/check.py` from the checkout to validate the recorded scores and binary hash. Candidate CI now applies the 84% token floor separately to the manually scored Urdu sets and the remaining 23 PDFs scored against PyMuPDF. The historical 26-file score is displayed. Use `--legacy` to enforce the original candidate floor, which fails. The production check still enforces all original thresholds and the manual checks. This checks a snapshot. It cannot replace corpus replay. The stricter `--production` command currently fails on general recall, RTL recall and phrase order, ICDAR table recall and the digital AgentDocBench document, text and table scores. Do not lower those targets to approve a release.

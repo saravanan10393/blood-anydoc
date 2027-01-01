@@ -18,10 +18,10 @@
     },
     "cjk-tw-archives.pdf": {
       "auto": {
-        "document_score": 0.8909,
+        "document_score": 0.9655,
         "order": 1.0,
         "sentences": 1.0,
-        "table_cells_f1": 0.5652,
+        "table_cells_f1": 0.8636,
         "text_f1": 0.9984
       },
       "raw": {
@@ -34,10 +34,10 @@
     },
     "cjk-tw-dgbas-cpi.pdf": {
       "auto": {
-        "document_score": 0.8582,
+        "document_score": 0.8794,
         "order": 1.0,
         "sentences": 1.0,
-        "table_cells_f1": 0.435,
+        "table_cells_f1": 0.5198,
         "text_f1": 0.9979
       },
       "raw": {
@@ -197,11 +197,11 @@
     },
     "fed-h8.pdf": {
       "auto": {
-        "document_score": 0.8239,
+        "document_score": 0.8963,
         "order": 0.875,
-        "sentences": 0.7142857142857143,
+        "sentences": 1.0,
         "table_cells_f1": 0.7372,
-        "text_f1": 0.969
+        "text_f1": 0.9729
       },
       "raw": {
         "document_score": 0.4519,
@@ -213,11 +213,11 @@
     },
     "fin-bls-realer.pdf": {
       "auto": {
-        "document_score": 0.8788,
+        "document_score": 0.9443,
         "order": 1.0,
         "sentences": 0.8333333333333334,
-        "table_cells_f1": 0.7069,
-        "text_f1": 0.9751
+        "table_cells_f1": 0.9677,
+        "text_f1": 0.9762
       },
       "raw": {
         "document_score": 0.6169,
@@ -325,10 +325,10 @@
     },
     "paper-rankone.pdf": {
       "auto": {
-        "document_score": 0.841,
+        "document_score": 0.9365,
         "order": 1.0,
-        "sentences": 0.7142857142857143,
-        "text_f1": 0.8087
+        "sentences": 1.0,
+        "text_f1": 0.8095
       },
       "raw": {
         "document_score": 0.8407,
@@ -339,11 +339,11 @@
     },
     "paper-ulam.pdf": {
       "auto": {
-        "document_score": 0.8807,
+        "document_score": 0.9166,
         "order": 1.0,
-        "sentences": 0.7142857142857143,
+        "sentences": 0.8571428571428571,
         "table_cells_f1": 0.8636,
-        "text_f1": 0.9449
+        "text_f1": 0.9457
       },
       "raw": {
         "document_score": 0.6282,
@@ -355,11 +355,11 @@
     },
     "report-crs-dod-approps.pdf": {
       "auto": {
-        "document_score": 0.7543,
+        "document_score": 0.9047,
         "order": 1.0,
-        "sentences": 0.42857142857142855,
-        "table_cells_f1": 0.6184,
-        "text_f1": 0.9701
+        "sentences": 0.8571428571428571,
+        "table_cells_f1": 0.7857,
+        "text_f1": 0.9761
       },
       "raw": {
         "document_score": 0.564,
@@ -371,10 +371,10 @@
     },
     "report-plz.pdf": {
       "auto": {
-        "document_score": 0.9904,
+        "document_score": 0.9926,
         "order": 1.0,
         "sentences": 1.0,
-        "text_f1": 0.9711
+        "text_f1": 0.9778
       },
       "raw": {
         "document_score": 0.9904,
@@ -469,10 +469,10 @@
     },
     "slides-epa-1bp.ppt": {
       "raw": {
-        "document_score": 0.7442,
+        "document_score": 0.9942,
         "order": 1.0,
         "sentences": 1.0,
-        "table_cells_f1": 0.0,
+        "table_cells_f1": 1.0,
         "text_f1": 0.977
       }
     },
@@ -496,10 +496,10 @@
     },
     "slides-markitdown-pptx.ppt": {
       "raw": {
-        "document_score": 0.75,
+        "document_score": 1.0,
         "order": 1.0,
         "sentences": 1.0,
-        "table_cells_f1": 0.0,
+        "table_cells_f1": 1.0,
         "text_f1": 1.0
       }
     },
@@ -514,9 +514,9 @@
     },
     "slides-nasa-clarreo.pdf": {
       "auto": {
-        "document_score": 0.8206,
+        "document_score": 0.8563,
         "order": 1.0,
-        "sentences": 0.8571428571428571,
+        "sentences": 1.0,
         "table_cells_f1": 0.4545,
         "text_f1": 0.9707
       },
@@ -546,11 +546,11 @@
     },
     "twocol-bygpt5.pdf": {
       "auto": {
-        "document_score": 0.845,
+        "document_score": 0.8461,
         "order": 0.8889,
         "sentences": 0.5714285714285714,
         "table_cells_f1": 0.9811,
-        "text_f1": 0.9387
+        "text_f1": 0.943
       },
       "raw": {
         "document_score": 0.5944,
@@ -593,5 +593,5 @@
       }
     }
   },
-  "wasm": "4da778cce62d64095190b3daef6520f839d23184ff03ce15eaf9ffbd4d364b3e"
+  "wasm": "2915837098e2d392bb4fc59afd058864b63fcf01a3c5955dc7116cf0b154d4d1"
 }

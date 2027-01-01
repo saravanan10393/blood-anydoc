@@ -95,6 +95,17 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
             while end < d.len() {
                 let next = measure_line(d,end)
                 if next.width != width { break }
+                if mode == 1 && width == 2 && rows >= 2 && numeric == 0 && next.digits &&
+                   d[end] >= 48 && d[end] <= 57 && next.b-end > 36 {
+                    // Keep the final header with the enumerated entries.
+                    let header = end-1
+                    while header > p && d[header-1] != 10 { header -= 1 }
+                    if std.bytes.find_byte(d,header,end,9)-header <= 24 {
+                        end = header
+                        rows -= 1
+                        break
+                    }
+                }
                 if next.digits { numeric += 1 }
                 if next.prose { prose += 1 }
                 rows += 1
@@ -124,13 +135,36 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
         }
         if mode == 1 && width == 2 && rows >= 3 {
             let labels = 0u64
+            let fragments = 0u64
+            let keyed = 0u64
             let left = p
             while left < end && left < d.len() {
                 let b = std.bytes.find_byte(d,left,d.len(),10)
                 if b-left >= 3 && std.bytes.eq(d[left..left+3],"•") { labels += 1 }
+                let sep = std.bytes.find_byte(d,left,b,9)
+                if sep-left >= 24 && b-sep <= 4 && !amount(d[sep+1..b]) { fragments += 1 }
+                if sep-left < 28 && b-sep > 24 && d[left] >= 48 && d[left] <= 57 { keyed += 1 }
                 left = b+1
             }
-            if labels+1 >= rows { tabular = true; column = false }
+            if (labels+1 >= rows && numeric > 0) || (keyed >= 3 && keyed+3 >= rows) { tabular = true; column = false }
+            if fragments >= 2 && numeric < rows { tabular = false; column = false }
+        }
+        if mode == 1 && tabular && rows == 2 && width >= 8 {
+            // A wide two-line block of words with no numeric fields
+            // is commonly justified prose with a moving tab stop.
+            let count = 0u64
+            let a = p
+            while a < end && a < d.len() {
+                let b = std.bytes.find_byte(d,a,d.len(),10)
+                let c = a
+                while c < b {
+                    let e = std.bytes.find_byte(d,c,b,9)
+                    if amount(d[c..e]) { count += 1 }
+                    c = e+1
+                }
+                a = b+1
+            }
+            if count < 2 { tabular = false }
         }
         let table = !column && rows >= 2 && (mode == 3 || (mode == 1 && tabular))
         if column {

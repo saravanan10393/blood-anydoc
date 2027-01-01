@@ -43,7 +43,7 @@ priv fn position_run(mut res: TextResources, st: TextState, d: [u8]) {
     let measured = if st.known_width && !st.stretched && st.measured > 0.0 {
         st.measured*st.tm_scale
     } else { 0.0 }
-    res.spatial.runs.push(Run { advance: measured, matrix: st.matrix, x: st.tm_x, y: st.tm_y, size, end_x: st.tm_x+size*chars.to_f64()*0.5, text: text.clone() })
+    res.spatial.runs.push(Run { advance: measured, matrix: st.matrix, x: st.tm_x, y: st.tm_y, size, end_x: st.tm_x+size*chars.to_f64()*0.5, text: move text })
 }
 
 // Record explicit rectangle operators only in stroked paths. Never read
@@ -115,6 +115,8 @@ priv struct GraphicsStack {
 
 priv fn graphics_between(stream: [u8], start: u64, end: u64, mut g: GraphicsStack) fails { Error } {
     if g.disabled || start >= end { return }
+    if std.bytes.find_byte(stream,start,end,113) == end && std.bytes.find_byte(stream,start,end,81) == end &&
+       std.bytes.find_byte(stream,start,end,66) == end && std.bytes.find(stream,start,end,"cm") == end { return }
     let lexer = Lexer.new(start,end)
     let args = [0.0f64;6]
     let n = 0u64

@@ -25,29 +25,33 @@ priv fn numeric_pair(d: [u8], a: u64) -> (u64,u64,u64) {
 
 // A numeric leader row has one stub and at least three numeric fields.
 // Retain punctuation within each value. Leave prose with ellipses alone.
-priv fn leader_row(d: [u8], mut out: std.bytes.Bytes) -> bool {
+// Financial rows may have dotted leaders or repeated currency symbols
+// even when several fields were painted as a single string.
+priv fn measure_row(d: [u8], mut out: std.bytes.Bytes) -> bool {
     if d.len() < 12 || d.len() > 2048 { return false }
     let at = std.bytes.find(d,0,d.len(),"....")
-    if at == d.len() || at == 0 { return false }
+    let leader = at < d.len()
+    if !leader {
+        at = std.bytes.find_byte(d,0,d.len(),36)
+        if at == d.len() || std.bytes.find_byte(d,at+1,d.len(),36) == d.len() { return false }
+    }
     let p = at
     while p < d.len() && d[p] == 46 { p += 1 }
     let fields = Vec.new<(u64,u64)>()
+    let currencies = 0u64
     while p < d.len() {
-        while p < d.len() && d[p] == 32 { p += 1 }
+        while p < d.len() && d[p] <= 32 { p += 1 }
         if p == d.len() { break }
         let start = p
-        let digit = false
-        while p < d.len() && d[p] != 32 {
-            let c = d[p]
-            if c >= 48 && c <= 57 { digit = true }
-            else if c != 44 && c != 46 && c != 45 && c != 37 { return false }
-            p += 1
-        }
-        if !digit || fields.len() >= 63 { return false }
+        while p < d.len() && d[p] > 32 { p += 1 }
+        if !amount(d[start..p]) || fields.len() >= 63 { return false }
+        if d[start] == 36 { currencies += 1 }
         fields.push((start,p))
     }
-    if fields.len() < 3 { return false }
-    out.push_bytes(d[..at])
+    if fields.len() < 3 || (!leader && currencies < 3) { return false }
+    let end = at
+    while end > 0 && d[end-1] <= 32 { end -= 1 }
+    out.push_bytes(d[..end])
     for field in fields {
         let (a,b) = field
         out.push_byte(9)
@@ -165,7 +169,21 @@ priv fn table_bands(d: [u8]) -> std.bytes.Bytes {
             }
         }
         let b = std.bytes.find_byte(d,a,d.len(),10)
-        if !leader_row(d[a..b],mut out) { out.push_bytes(d[a..b]) }
+        if b+7 < d.len() && b > a+3 && b-a < 160 && d[b+1] >= 48 && d[b+1] <= 57 && d[b+2] == 10 &&
+           std.bytes.eq(d[b+3..b+7],"....") {
+            let end = std.bytes.find_byte(d,b+3,d.len(),10)
+            let row = std.bytes.Bytes.new()
+            if measure_row(d[b+3..end],mut row) {
+                out.push_bytes(d[a..b])
+                out.push_byte(32)
+                out.push_byte(d[b+1])
+                out.push_bytes(row)
+                out.push_byte(10)
+                a = end+1
+                continue
+            }
+        }
+        if !measure_row(d[a..b],mut out) { out.push_bytes(d[a..b]) }
         if b < d.len() { out.push_byte(10) }
         a = b+1
     }
@@ -203,7 +221,7 @@ priv fn packed_fields(d: [u8], a: u64) -> (u64,u64,u64) {
     // A three-digit group following a short integer in a tabbed
     // cell is often a thousands group. Preserve that cell boundary.
     let stop = std.bytes.find_byte(d,tab+1,b,9)
-    if stop < b && d[tab] == 9 && std.bytes.find_byte(d,stop+1,b,9) == b {
+    if stop < b && d[tab] == 9 {
         let p = tab+1
         while p < stop && d[p] == 32 { p += 1 }
         let q = std.bytes.find_byte(d,p,stop,32)

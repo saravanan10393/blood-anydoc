@@ -150,35 +150,38 @@ priv fn grid_group(runs: [pdf.Run], rows: [GridRow], mut result: std.bytes.Bytes
     true
 }
 
-priv fn grid_text(d: [u8], runs: [pdf.Run], projected: bool) -> std.bytes.Bytes {
-    let result = std.bytes.Bytes.new()
-    if runs.len() < 8 || runs.len() > 5000 || d.len() > 524288 { return result }
+priv fn trace_offsets(d: [u8], runs: [pdf.Run]) -> Vec<u64> {
     let offsets = Vec.new<u64>()
-    let tight = Vec.new<u64>()
     let p = 0u64
     for r in runs {
         while p < d.len() && d[p] <= 32 { p += 1 }
-        if projected && offsets.len() > 0 && p > 0 && p < d.len() && d[p-1] <= 32 {
-            let prev = runs[offsets.len()-1]
-            if prev.advance > 0.0 && distance(prev.y,r.y) < 0.4 &&
-               distance(prev.x+prev.advance,r.x) < 0.08*prev.size {
-                let end = p
-                while end > 0 && d[end-1] <= 32 { end -= 1 }
-                if end > 0 && p-end == 1 && d[end] == 10 && latin_word(d[end-1]) &&
-                   d[p] >= 97 && d[p] <= 122 { tight.push(p) }
-            }
-        }
         offsets.push(p)
         for c in std.bytes.of_str(r.text) {
             if c <= 32 { continue }
             while p < d.len() && d[p] <= 32 { p += 1 }
-            if p == d.len() || c != d[p] { return result }
+            if p == d.len() || c != d[p] { return [] }
             p += 1
         }
     }
     while p < d.len() && d[p] <= 32 { p += 1 }
-    if p != d.len() { return result }
+    if p != d.len() { return [] }
     offsets.push(p)
+    offsets
+}
+
+priv fn grid_text(d: [u8], runs: [pdf.Run], offsets: [u64], projected: bool) -> std.bytes.Bytes {
+    let result = std.bytes.Bytes.new()
+    if runs.len() < 8 || offsets.len() != runs.len()+1 { return result }
+    let tight = Vec.new<u64>()
+    if projected {
+        for i in 1..runs.len() {
+            let p = offsets[i]
+            if p < 2 || p >= d.len() || d[p-1] != 10 || !latin_word(d[p-2]) || d[p] < 97 || d[p] > 122 { continue }
+            let prev = runs[i-1]
+            if prev.advance > 0.0 && distance(prev.y,runs[i].y) < 0.4 &&
+               distance(prev.x+prev.advance,runs[i].x) < 0.08*prev.size { tight.push(p) }
+        }
+    }
     let rows = Vec.new<GridRow>()
     let a = 0u64
     while a < runs.len() {
@@ -211,16 +214,18 @@ priv fn grid_text(d: [u8], runs: [pdf.Run], projected: bool) -> std.bytes.Bytes 
     }
     let cursor = 0u64
     let start = 0u64
+    let recovered = std.bytes.Bytes.new()
     let i = 0u64
     while i < rows.len() {
         if projected || rows[i].end-rows[i].begin >= 3 {
-            let recovered = std.bytes.Bytes.new()
+            recovered.clear()
             let next = i
             if !projected && rows[i].values == 0 && rows[i].end-rows[i].begin >= 8 {
                 next = separated_rows(d,runs,rows,offsets,i,mut recovered)
             }
             if projected {
-                next = anchored_grid(runs,rows,i,mut recovered)
+                if rows[i].end == rows[i].begin+1 { next = stacked_titles(d,runs,rows,offsets,i,mut recovered) }
+                if next == i { next = anchored_grid(runs,rows,i,mut recovered) }
                 if next == i { next = dense_grid(runs,rows,i,mut recovered) }
                 if next == i && rows[i].end-rows[i].begin <= 4 && i+2 < rows.len() {
                     next = paired_fields(runs,rows,i,mut recovered)
@@ -264,10 +269,21 @@ priv fn grid_text(d: [u8], runs: [pdf.Run], projected: bool) -> std.bytes.Bytes 
 
 priv fn layout_with_runs(page: pdf.SpatialPage, d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
     if mode != 2 && !page.truncated && page.runs.len() >= 8 && page.runs.len() <= 5000 && d.len() <= 524288 {
-        let grid = grid_text(d,page.runs,false)
-        if grid.len() == 0 {
-            let runs = page_runs(page.runs)
-            grid = grid_text(d,runs,true)
+        let offsets = trace_offsets(d,page.runs)
+        let grid = grid_text(d,page.runs,offsets,false)
+        if grid.len() == 0 && offsets.len() > 0 {
+            let local = true
+            for r in page.runs {
+                let m = r.matrix
+                if !m.valid || m.x != 0.0 || m.y != 0.0 || m.sx != 1.0 || m.sy != 1.0 ||
+                   r.text == "-" || r.text == "+" || r.text == "$" { local = false; break }
+            }
+            if local { grid = grid_text(d,page.runs,offsets,true) }
+            else {
+                let runs = page_runs(page.runs)
+                if runs.len() == page.runs.len() { grid = grid_text(d,runs,offsets,true) }
+                else if runs.len() >= 8 { grid = grid_text(d,runs,trace_offsets(d,runs),true) }
+            }
         }
         if grid.len() > 0 {
             render_page(grid,mode,json,mut chunks,mut out)?

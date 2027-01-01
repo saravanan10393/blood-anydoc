@@ -11,6 +11,7 @@ priv struct FontMap {
     nastaliq: bool = false
     adobe_arabic: bool = false
     advances: Vec<u32> = []
+    direct: [u8;256] = [0u8;256]
     chars: Map<u32,str>
 }
 

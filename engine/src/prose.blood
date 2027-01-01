@@ -4,39 +4,71 @@ priv fn latin_word(c: u8) -> bool {
     (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
 }
 
-// A discretionary hyphen is ambiguous. Only remove it when the joined
-// spelling occurs independently in this document. Keep the spelling with
-// the hash to verify equality. The dictionary is optional and bounded.
-priv fn collect_words(d: [u8], mut words: Map<u64,str>) {
-    if d.len() > 2097152 || std.bytes.find(d,0,d.len(),"-\n") == d.len() { return }
+// Store positions in a single bounded source buffer. A matching hash
+// requires an exact byte comparison. Collisions only disable a join.
+priv struct WordIndex {
+    text: str = ""
+    entries: Map<u64,u64> = Map.new<u64,u64>()
+}
+
+priv fn collect_words(d: [u8], mut words: WordIndex) {
+    if d.len() > 2097152 { return }
+    // Short words can also be split on a single line. Index text
+    // independently of the presence of a discretionary hyphen.
+    words.text = std.text.from_utf8_lossy(d)
     let i = 0u64
-    while i < d.len() && words.len() < 32768 {
+    while i < d.len() && words.entries.len() < 32768 {
         if !latin_word(d[i]) { i += 1; continue }
         let a = i
         while i < d.len() && latin_word(d[i]) { i += 1 }
-        if i-a >= 5 && i-a <= 48 {
+        if i-a >= 2 && i-a <= 48 {
             let h = fingerprint(d[a..i])
-            words.insert(h,std.text.from_utf8_lossy(d[a..i]))
+            // Keep the first occurrence and a saturating frequency.
+            let saved = words.entries.get(h) ?? 0
+            if saved == 0 { words.entries.insert(h,(a << 24) | 256 | (i-a)) }
+            else if ((saved >> 8) & 65535) < 65535 { words.entries.insert(h,saved+256) }
         }
     }
 }
 
-priv fn known_wrap(d: [u8], i: u64, words: Map<u64,str>) -> bool {
+priv fn known_wrap(d: [u8], i: u64, gap: u64, words: WordIndex) -> bool {
     let a = i
     while a > 0 && i-a < 49 && latin_word(d[a-1]) { a -= 1 }
-    let b = i+2
+    let b = i+gap
     while b < d.len() && b-a < 51 && latin_word(d[b]) { b += 1 }
-    if i-a < 2 || b-i < 4 || b-a > 50 { return false }
-    let word = std.bytes.Bytes.new()
-    word.push_bytes(d[a..i])
-    word.push_bytes(d[i+2..b])
-    let match_word = words.get(fingerprint(word)) ?? ""
-    std.bytes.eq(word,match_word)
+    let left = i-a
+    let right = b-i-gap
+    if left == 0 || right == 0 || b-a > 50 { return false }
+    if gap == 1 {
+        // Never join initials, abbreviations or two complete words.
+        if (left == 1 && (d[a] == 65 || d[a] == 97 || d[a] == 73)) ||
+           (right == 1 && (d[b-1] == 97 || d[b-1] == 73)) ||
+           (left > 2 && right > 2) || (right <= 2 && b < d.len() && d[b] == 46) { return false }
+    } else if left < 2 || right < 2 { return false }
+    let h = fingerprint(d[a..i])
+    let tail = d[i+gap..b]
+    let hit = words.entries.get(extend_hash(h,tail)) ?? 0
+    if (hit & 255) != left+right { return false }
+    let pos = hit >> 24
+    let source = std.bytes.of_str(words.text)
+    if pos+left+right > source.len() || !std.bytes.eq(source[pos..pos+left],d[a..i]) ||
+       !std.bytes.eq(source[pos+left..pos+left+right],tail) { return false }
+    if gap == 1 {
+        if left > 1 && d[i-1] <= 90 { return false }
+        // An attested compound alone is insufficient. For example,
+        // "on line" and "online" can both occur in one document.
+        let frequency = (hit >> 8) & 65535
+        let prefix = ((words.entries.get(h) ?? 0) >> 8) & 65535
+        let suffix = ((words.entries.get(fingerprint(tail)) ?? 0) >> 8) & 65535
+        if (prefix > 1 && frequency <= prefix*2) || (suffix > 1 && frequency <= suffix*2) { return false }
+        if left == 1 && d[a] >= 97 && suffix > 0 { return false }
+    }
+    true
 }
 
 // Reflow only prose in the Markdown view. Do not mutate raw page text,
 // explicit tables, alignment separators or code-like vertical spacing.
-priv fn reflow(d: [u8], words: Map<u64,str>) -> str {
+priv fn reflow(d: [u8], words: WordIndex) -> str {
     let out = std.bytes.Bytes.new()
     let i = 0u64
     let start = 0u64
@@ -46,7 +78,7 @@ priv fn reflow(d: [u8], words: Map<u64,str>) -> str {
             continue
         }
         if d[i] == 45 && i+2 < d.len() && d[i+1] == 10 && latin_word(d[i+2]) &&
-           words.len() > 0 && known_wrap(d,i,words) {
+           words.entries.len() > 0 && known_wrap(d,i,2,words) {
             out.push_bytes(d[start..i])
             i += 2
             start = i
@@ -57,12 +89,28 @@ priv fn reflow(d: [u8], words: Map<u64,str>) -> str {
             let next = d[i+2]
             let punctuation = (right == 44 || right == 46 || right == 59 || right == 58) && next <= 32
             let hyphen = right == 45 && latin_word(next) && latin_word(d[i-1])
-            if punctuation || hyphen {
+            let dash = right == 226 && next == 128 && i+4 < d.len() && d[i+3] == 148 && latin_word(d[i+4])
+            let range = right == 45 && d[i-1] >= 48 && d[i-1] <= 57 && next >= 48 && next <= 57
+            let split = words.entries.len() > 0 && d[i] == 32 && latin_word(d[i-1]) && right >= 97 && right <= 122 &&
+                        (i < 3 || !latin_word(d[i-3]) || !latin_word(d[i-2]) || !latin_word(next) ||
+                         i+3 == d.len() || !latin_word(d[i+3])) && known_wrap(d,i,1,words)
+            let acronym = i >= 2 && d[i-2] == 40 && d[i-1] >= 65 && d[i-1] <= 90 && d[i] == 10 &&
+                          right >= 65 && right <= 90 && next >= 65 && next <= 90
+            // An isolated drop capital can be painted separately from
+            // the remaining lowercase word. Protect standalone A and I.
+            let initial = d[i] == 10 && (i == 1 || (i >= 4 && d[i-2] == 10 &&
+                          (d[i-3] == 10 || d[i-3] == 46 || (d[i-3] >= 48 && d[i-3] <= 57)))) &&
+                          d[i-1] >= 66 && d[i-1] <= 90 && d[i-1] != 73 &&
+                          i+4 < d.len() && right >= 97 && right <= 122 &&
+                          next >= 97 && next <= 122 && d[i+3] >= 97 && d[i+3] <= 122 &&
+                          d[i+4] >= 97 && d[i+4] <= 122
+            if punctuation || hyphen || range || dash || split || acronym || initial {
                 out.push_bytes(d[start..i])
                 start = i+1
             }
             if d[i] == 10 && right == 45 && next == 10 && i+3 < d.len() &&
                ((latin_word(d[i-1]) && latin_word(d[i+3])) ||
+               (d[i-1] >= 65 && d[i-1] <= 90 && d[i+3] >= 48 && d[i+3] <= 57) ||
                (d[i-1] >= 48 && d[i-1] <= 57 && d[i+3] >= 48 && d[i+3] <= 57)) {
                 out.push_bytes(d[start..i])
                 out.push_byte(45)

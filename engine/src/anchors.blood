@@ -89,7 +89,7 @@ priv fn measure_start(runs: [pdf.Run], row: GridRow) -> u64 {
     let k = row.end
     while k > row.begin {
         let r = runs[k-1]
-        if !grid_value(r.text) && !amount(r.text) && r.text != "+" { break }
+        if !grid_value(r.text) && !amount(r.text) && r.text != "－" && r.text != "+" { break }
         if k < row.end && runs[k].x-r.x < 4.0 { break }
         k -= 1
     }
@@ -100,7 +100,8 @@ priv fn dense_grid(runs: [pdf.Run], rows: [GridRow], i: u64, mut out: std.bytes.
     let h = rows[i]
     let a = measure_start(runs,h)
     let width = h.end-a
-    let indexed = width >= 3 && a == h.begin+2 && grid_value(runs[h.begin].text)
+    let indexed = width >= 3 && a == h.begin+2 && grid_value(runs[h.begin].text) &&
+                  runs[h.begin+1].x-runs[h.begin].end_x > runs[h.begin].size
     if (width < 5 && !indexed) || width > 32 { return i }
     let stub = a > h.begin
     let j = i+1
@@ -270,4 +271,71 @@ priv fn separated_rows(d: [u8], runs: [pdf.Run], rows: [GridRow], offsets: [u64]
     if j-i < 4 { return i }
     out.push_bytes(buf.view_of())
     j
+}
+
+// Wrapped column titles are often painted top to bottom, then from
+// left to right. Validate the baseline returns against a numeric body.
+// Require every title to end on the same baseline, with the same
+// number of cells as the first data row (allow an empty corner).
+priv fn stacked_titles(d: [u8], runs: [pdf.Run], rows: [GridRow], offsets: [u64], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    if i+5 >= rows.len() || rows[i].end != rows[i].begin+1 { return i }
+    let first = runs[rows[i].begin]
+    let second = runs[rows[i+1].begin]
+    if first.y-second.y < 4.0 || first.y-second.y > 24.0 || distance(first.x,second.x) > 28.0 { return i }
+    let top_aligned = true
+    let bottom_aligned = true
+    let base = 0.0
+    let cols = 1u64
+    let wrapped = 0u64
+    let a = i
+    let j = i
+    let buf = std.bytes.Bytes.new()
+    while j+1 < rows.len() && j-i < 80 && cols <= 24 {
+        let row = rows[j]
+        if row.end != row.begin+1 { return i }
+        let r = runs[row.begin]
+        if r.text.len() > 96 || r.text.contains("\t") || r.text.contains("\n") { return i }
+        if j != a { buf.push_byte(32) }
+        buf.push_str(r.text)
+        j += 1
+        let next = runs[rows[j].begin]
+        let dx = next.x-r.x
+        let dy = r.y-next.y
+        if dy >= 4.0 && dy <= 24.0 && distance(r.x,next.x) < 28.0 { continue }
+        if j-a >= 2 { wrapped += 1 }
+        if cols == 1 { base = r.y }
+        else {
+            if distance(base,r.y) > 3.0 { bottom_aligned = false }
+            if distance(first.y,runs[rows[a].begin].y) > 3.0 { top_aligned = false }
+            if !bottom_aligned && !top_aligned { return i }
+        }
+        if dx >= 18.0 && dy <= 1.5 && dy >= -64.0 {
+            buf.push_byte(9)
+            cols += 1
+            a = j
+            continue
+        }
+        if dx >= 0.0 || dy < 3.0 || dy > 28.0 || wrapped < 2 || cols < 3 { return i }
+        let start = offsets[rows[j].begin]
+        let stop = std.bytes.find_byte(d,start,d.len(),10)
+        let width = 1u64
+        let digits = 0u64
+        let seen = false
+        for c in d[start..stop] {
+            if c == 9 { width += 1; seen = false }
+            if !seen && c >= 48 && c <= 57 { seen = true; digits += 1 }
+        }
+        if width == 1 && stop < d.len() {
+            let (_,_,n) = numeric_pair(d,start)
+            if n == 0 { return i }
+            width = n+1
+            digits = n
+        }
+        if digits < 2 || (width != cols && width != cols+1) { return i }
+        if width > cols { out.push_byte(9) }
+        out.push_bytes(buf)
+        out.push_byte(10)
+        return j
+    }
+    i
 }

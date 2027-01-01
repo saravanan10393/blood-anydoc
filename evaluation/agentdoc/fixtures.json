@@ -1,0 +1,1173 @@
+{
+  "provenance": {
+    "node": "v22.24.0",
+    "platform": "linux x64",
+    "wasm_bytes": {
+      "blood": 894817,
+      "anydoc": 6698015,
+      "markkit": 1936044
+    }
+  },
+  "rows": [
+    {
+      "name": "handmade-quoted.csv",
+      "format": "csv",
+      "bytes": 66,
+      "out": {
+        "blood": {
+          "chars": 100
+        },
+        "anydoc": {
+          "chars": 100
+        },
+        "markkit": {
+          "chars": 100
+        }
+      },
+      "us": {
+        "blood": 13.825583333333498,
+        "anydoc": 217.03980666666666,
+        "markkit": 21.815110000000004
+      }
+    },
+    {
+      "name": "handmade-semicolon.csv",
+      "format": "csv",
+      "bytes": 30,
+      "out": {
+        "blood": {
+          "chars": 68
+        },
+        "anydoc": {
+          "chars": 68
+        },
+        "markkit": {
+          "chars": 68
+        }
+      },
+      "us": {
+        "blood": 5.865506666666533,
+        "anydoc": 142.82687666666715,
+        "markkit": 9.686746666666295
+      }
+    },
+    {
+      "name": "handmade-utf16.csv",
+      "format": "csv",
+      "bytes": 62,
+      "out": {
+        "blood": {
+          "chars": 62
+        },
+        "anydoc": {
+          "chars": 62
+        },
+        "markkit": {
+          "chars": 62
+        }
+      },
+      "us": {
+        "blood": 6.22365000000021,
+        "anydoc": 185.1267066666666,
+        "markkit": 11.42317333333267
+      }
+    },
+    {
+      "name": "sheet.csv",
+      "format": "csv",
+      "bytes": 210,
+      "out": {
+        "blood": {
+          "chars": 294
+        },
+        "anydoc": {
+          "chars": 294
+        },
+        "markkit": {
+          "chars": 294
+        }
+      },
+      "us": {
+        "blood": 9.351286666666661,
+        "anydoc": 242.97218000000004,
+        "markkit": 35.65370666666695
+      }
+    },
+    {
+      "name": "handmade-altpath.docx",
+      "format": "docx",
+      "bytes": 1998,
+      "out": {
+        "blood": {
+          "chars": 41
+        },
+        "anydoc": {
+          "chars": 73
+        },
+        "markkit": {
+          "chars": 41
+        }
+      },
+      "us": {
+        "blood": 17.663713333331543,
+        "anydoc": 114.93159999999989,
+        "markkit": 173.03395666666498
+      }
+    },
+    {
+      "name": "handmade-blockstyle.docx",
+      "format": "docx",
+      "bytes": 1549,
+      "out": {
+        "blood": {
+          "chars": 227
+        },
+        "anydoc": {
+          "chars": 250
+        },
+        "markkit": {
+          "chars": 228
+        }
+      },
+      "us": {
+        "blood": 42.98759999999978,
+        "anydoc": 166.76088333333306,
+        "markkit": 299.13408333333183
+      }
+    },
+    {
+      "name": "handmade-manyrefs.docx",
+      "format": "docx",
+      "bytes": 1594,
+      "out": {
+        "blood": {
+          "chars": 40
+        },
+        "anydoc": {
+          "chars": 40
+        },
+        "markkit": {
+          "chars": 40
+        }
+      },
+      "us": {
+        "blood": 74.69882999999754,
+        "anydoc": 451.06907666666297,
+        "markkit": 586.0345766666675
+      }
+    },
+    {
+      "name": "handmade-math.docx",
+      "format": "docx",
+      "bytes": 1569,
+      "out": {
+        "blood": {
+          "chars": 98
+        },
+        "anydoc": {
+          "chars": 197
+        },
+        "markkit": {
+          "chars": 210
+        }
+      },
+      "us": {
+        "blood": 45.39746666666664,
+        "anydoc": 145.97585000000132,
+        "markkit": 309.13871666666336
+      }
+    },
+    {
+      "name": "handmade-numbering.docx",
+      "format": "docx",
+      "bytes": 2892,
+      "out": {
+        "blood": {
+          "chars": 621
+        },
+        "anydoc": {
+          "chars": 674
+        },
+        "markkit": {
+          "chars": 645
+        }
+      },
+      "us": {
+        "blood": 73.77746333332955,
+        "anydoc": 499.53311666665587,
+        "markkit": 793.5810300000048
+      }
+    },
+    {
+      "name": "handmade-ole.docx",
+      "format": "docx",
+      "bytes": 2053,
+      "out": {
+        "blood": {
+          "chars": 18
+        },
+        "anydoc": {
+          "chars": 51
+        },
+        "markkit": {
+          "chars": 18
+        }
+      },
+      "us": {
+        "blood": 23.986949999998615,
+        "anydoc": 76.05477000000974,
+        "markkit": 142.11173666666582
+      }
+    },
+    {
+      "name": "handmade-outline.docx",
+      "format": "docx",
+      "bytes": 1413,
+      "out": {
+        "blood": {
+          "chars": 182
+        },
+        "anydoc": {
+          "chars": 182
+        },
+        "markkit": {
+          "chars": 187
+        }
+      },
+      "us": {
+        "blood": 27.41110999999364,
+        "anydoc": 116.64043666666355,
+        "markkit": 161.30889666666917
+      }
+    },
+    {
+      "name": "handmade-rich.docx",
+      "format": "docx",
+      "bytes": 3268,
+      "out": {
+        "blood": {
+          "chars": 41
+        },
+        "anydoc": {
+          "chars": 197
+        },
+        "markkit": {
+          "chars": 41
+        }
+      },
+      "us": {
+        "blood": 32.57533666666859,
+        "anydoc": 284.4864566666608,
+        "markkit": 280.6594500000089
+      }
+    },
+    {
+      "name": "handmade-strict.docx",
+      "format": "docx",
+      "bytes": 1635,
+      "out": {
+        "blood": {
+          "chars": 52
+        },
+        "anydoc": {
+          "chars": 52
+        },
+        "markkit": {
+          "chars": 48
+        }
+      },
+      "us": {
+        "blood": 19.749496666663617,
+        "anydoc": 85.85672666666748,
+        "markkit": 140.23871666666915
+      }
+    },
+    {
+      "name": "handmade-tables.docx",
+      "format": "docx",
+      "bytes": 1348,
+      "out": {
+        "blood": {
+          "chars": 118
+        },
+        "anydoc": {
+          "chars": 115
+        },
+        "markkit": {
+          "chars": 118
+        }
+      },
+      "us": {
+        "blood": 29.642166666671983,
+        "anydoc": 102.62910333333518,
+        "markkit": 175.27016000000003
+      }
+    },
+    {
+      "name": "text.docx",
+      "format": "docx",
+      "bytes": 10159,
+      "out": {
+        "blood": {
+          "chars": 1036
+        },
+        "anydoc": {
+          "chars": 1295
+        },
+        "markkit": {
+          "chars": 1120
+        }
+      },
+      "us": {
+        "blood": 224.4704489795757,
+        "anydoc": 1838.0536428571481,
+        "markkit": 2690.7502346938954
+      }
+    },
+    {
+      "name": "handmade-altpath.pptx",
+      "format": "pptx",
+      "bytes": 1643,
+      "out": {
+        "blood": {
+          "chars": 24
+        },
+        "anydoc": {
+          "chars": 24
+        },
+        "markkit": {
+          "error": "Unsupported format: PPTX support requires the 'pptx' feature"
+        }
+      },
+      "us": {
+        "blood": 25.78846333333786,
+        "anydoc": 72.05297999999554
+      }
+    },
+    {
+      "name": "handmade-inherit.pptx",
+      "format": "pptx",
+      "bytes": 3535,
+      "out": {
+        "blood": {
+          "chars": 148
+        },
+        "anydoc": {
+          "chars": 183
+        },
+        "markkit": {
+          "error": "Unsupported format: PPTX support requires the 'pptx' feature"
+        }
+      },
+      "us": {
+        "blood": 52.90843617021505,
+        "anydoc": 280.6529929077945
+      }
+    },
+    {
+      "name": "handmade-links.pptx",
+      "format": "pptx",
+      "bytes": 2508,
+      "out": {
+        "blood": {
+          "chars": 62
+        },
+        "anydoc": {
+          "chars": 120
+        },
+        "markkit": {
+          "error": "Unsupported format: PPTX support requires the 'pptx' feature"
+        }
+      },
+      "us": {
+        "blood": 49.319853333339175,
+        "anydoc": 154.66241999999815
+      }
+    },
+    {
+      "name": "handmade-math.pptx",
+      "format": "pptx",
+      "bytes": 2681,
+      "out": {
+        "blood": {
+          "chars": 60
+        },
+        "anydoc": {
+          "chars": 125
+        },
+        "markkit": {
+          "error": "Unsupported format: PPTX support requires the 'pptx' feature"
+        }
+      },
+      "us": {
+        "blood": 65.13242666667793,
+        "anydoc": 202.62534333332346
+      }
+    },
+    {
+      "name": "handmade-order.pptx",
+      "format": "pptx",
+      "bytes": 2376,
+      "out": {
+        "blood": {
+          "chars": 70
+        },
+        "anydoc": {
+          "chars": 89
+        },
+        "markkit": {
+          "error": "Unsupported format: PPTX support requires the 'pptx' feature"
+        }
+      },
+      "us": {
+        "blood": 43.09764333333684,
+        "anydoc": 146.29169666666712
+      }
+    },
+    {
+      "name": "handmade-strict.pptx",
+      "format": "pptx",
+      "bytes": 1709,
+      "out": {
+        "blood": {
+          "chars": 40
+        },
+        "anydoc": {
+          "chars": 40
+        },
+        "markkit": {
+          "error": "Unsupported format: PPTX support requires the 'pptx' feature"
+        }
+      },
+      "us": {
+        "blood": 29.37068333332718,
+        "anydoc": 89.34917000001103
+      }
+    },
+    {
+      "name": "pres.pptx",
+      "format": "pptx",
+      "bytes": 15734,
+      "out": {
+        "blood": {
+          "chars": 193
+        },
+        "anydoc": {
+          "chars": 273
+        },
+        "markkit": {
+          "error": "Unsupported format: PPTX support requires the 'pptx' feature"
+        }
+      },
+      "us": {
+        "blood": 136.2622063491486,
+        "anydoc": 1484.1102857142919
+      }
+    },
+    {
+      "name": "handmade-merged.xlsx",
+      "format": "xlsx",
+      "bytes": 1686,
+      "out": {
+        "blood": {
+          "chars": 94
+        },
+        "anydoc": {
+          "chars": 94
+        },
+        "markkit": {
+          "chars": 94
+        }
+      },
+      "us": {
+        "blood": 45.41765999999674,
+        "anydoc": 135.02877999999328,
+        "markkit": 225.58253666667346
+      }
+    },
+    {
+      "name": "sheet.xlsx",
+      "format": "xlsx",
+      "bytes": 7106,
+      "out": {
+        "blood": {
+          "chars": 380
+        },
+        "anydoc": {
+          "chars": 396
+        },
+        "markkit": {
+          "chars": 380
+        }
+      },
+      "us": {
+        "blood": 149.89873571430508,
+        "anydoc": 924.3422999999893,
+        "markkit": 1301.5792142857078
+      }
+    },
+    {
+      "name": "handmade-blockstyle.odt",
+      "format": "odt",
+      "bytes": 859,
+      "out": {
+        "blood": {
+          "chars": 111
+        },
+        "anydoc": {
+          "chars": 126
+        },
+        "markkit": {
+          "error": "Unsupported format: ODT support requires the 'odt' feature"
+        }
+      },
+      "us": {
+        "blood": 15.300613333335301,
+        "anydoc": 105.58330666666734
+      }
+    },
+    {
+      "name": "handmade-defaults.odt",
+      "format": "odt",
+      "bytes": 793,
+      "out": {
+        "blood": {
+          "chars": 114
+        },
+        "anydoc": {
+          "chars": 122
+        },
+        "markkit": {
+          "error": "Unsupported format: ODT support requires the 'odt' feature"
+        }
+      },
+      "us": {
+        "blood": 12.755806666658222,
+        "anydoc": 84.51734333333054
+      }
+    },
+    {
+      "name": "handmade-lists.odt",
+      "format": "odt",
+      "bytes": 631,
+      "out": {
+        "blood": {
+          "chars": 119
+        },
+        "anydoc": {
+          "chars": 128
+        },
+        "markkit": {
+          "error": "Unsupported format: ODT support requires the 'odt' feature"
+        }
+      },
+      "us": {
+        "blood": 17.53444000001764,
+        "anydoc": 80.47455333333346
+      }
+    },
+    {
+      "name": "handmade-manifestcomment.odt",
+      "format": "odt",
+      "bytes": 717,
+      "out": {
+        "blood": {
+          "chars": 22
+        },
+        "anydoc": {
+          "chars": 22
+        },
+        "markkit": {
+          "error": "Unsupported format: ODT support requires the 'odt' feature"
+        }
+      },
+      "us": {
+        "blood": 8.042959999996432,
+        "anydoc": 39.774806666658456
+      }
+    },
+    {
+      "name": "handmade-math.odt",
+      "format": "odt",
+      "bytes": 1494,
+      "out": {
+        "blood": {
+          "chars": 63
+        },
+        "anydoc": {
+          "chars": 85
+        },
+        "markkit": {
+          "error": "Unsupported format: ODT support requires the 'odt' feature"
+        }
+      },
+      "us": {
+        "blood": 19.361900000003516,
+        "anydoc": 109.36240666667193
+      }
+    },
+    {
+      "name": "text.odt",
+      "format": "odt",
+      "bytes": 25489,
+      "out": {
+        "blood": {
+          "chars": 1016
+        },
+        "anydoc": {
+          "chars": 1301
+        },
+        "markkit": {
+          "error": "Unsupported format: ODT support requires the 'odt' feature"
+        }
+      },
+      "us": {
+        "blood": 103.29461538453754,
+        "anydoc": 1732.2801794871339
+      }
+    },
+    {
+      "name": "pres.odp",
+      "format": "odp",
+      "bytes": 19065,
+      "out": {
+        "blood": {
+          "chars": 267
+        },
+        "anydoc": {
+          "chars": 272
+        },
+        "markkit": {
+          "error": "Unsupported format: ODP support requires the 'odt' feature"
+        }
+      },
+      "us": {
+        "blood": 114.47619230770775,
+        "anydoc": 2042.0199615383842
+      }
+    },
+    {
+      "name": "handmade-durations.ods",
+      "format": "ods",
+      "bytes": 531,
+      "out": {
+        "blood": {
+          "chars": 15
+        },
+        "anydoc": {
+          "chars": 175
+        },
+        "markkit": {
+          "chars": 157
+        }
+      },
+      "us": {
+        "blood": 20.103659999998246,
+        "anydoc": 87.42737333333935,
+        "markkit": 118.39395333333717
+      }
+    },
+    {
+      "name": "handmade-gaps.ods",
+      "format": "ods",
+      "bytes": 561,
+      "out": {
+        "blood": {
+          "chars": 9193
+        },
+        "anydoc": {
+          "chars": 12836
+        },
+        "markkit": {
+          "chars": 3634
+        }
+      },
+      "us": {
+        "blood": 64.26383666667486,
+        "anydoc": 233.96120666666926,
+        "markkit": 201.31814666667196
+      }
+    },
+    {
+      "name": "sheet.ods",
+      "format": "ods",
+      "bytes": 16142,
+      "out": {
+        "blood": {
+          "chars": 396
+        },
+        "anydoc": {
+          "chars": 396
+        },
+        "markkit": {
+          "chars": 383
+        }
+      },
+      "us": {
+        "blood": 86.89060655733108,
+        "anydoc": 894.4876721311555,
+        "markkit": 446.7393606557648
+      }
+    },
+    {
+      "name": "book.epub",
+      "format": "epub",
+      "bytes": 6167,
+      "out": {
+        "blood": {
+          "chars": 427
+        },
+        "anydoc": {
+          "chars": 757
+        },
+        "markkit": {
+          "error": "Unsupported format: EPUB support requires the 'epub' feature"
+        }
+      },
+      "us": {
+        "blood": 93.16664197530496,
+        "anydoc": 577.8038456790252
+      }
+    },
+    {
+      "name": "handmade-css-links.epub",
+      "format": "epub",
+      "bytes": 3317,
+      "out": {
+        "blood": {
+          "chars": 442
+        },
+        "anydoc": {
+          "chars": 581
+        },
+        "markkit": {
+          "error": "Unsupported format: EPUB support requires the 'epub' feature"
+        }
+      },
+      "us": {
+        "blood": 70.2757933333487,
+        "anydoc": 308.2373899999948
+      }
+    },
+    {
+      "name": "handmade-features.epub",
+      "format": "epub",
+      "bytes": 1957,
+      "out": {
+        "blood": {
+          "chars": 452
+        },
+        "anydoc": {
+          "chars": 635
+        },
+        "markkit": {
+          "error": "Unsupported format: EPUB support requires the 'epub' feature"
+        }
+      },
+      "us": {
+        "blood": 57.600803333334625,
+        "anydoc": 214.63977333335302
+      }
+    },
+    {
+      "name": "handmade-math.epub",
+      "format": "epub",
+      "bytes": 1350,
+      "out": {
+        "blood": {
+          "chars": 70
+        },
+        "anydoc": {
+          "chars": 153
+        },
+        "markkit": {
+          "error": "Unsupported format: EPUB support requires the 'epub' feature"
+        }
+      },
+      "us": {
+        "blood": 37.551536666675624,
+        "anydoc": 110.39751000001463
+      }
+    },
+    {
+      "name": "handmade-bin.rtf",
+      "format": "rtf",
+      "bytes": 1392,
+      "out": {
+        "blood": {
+          "chars": 329
+        },
+        "anydoc": {
+          "chars": 343
+        },
+        "markkit": {
+          "error": "Unsupported format: RTF support requires the 'rtf' feature"
+        }
+      },
+      "us": {
+        "blood": 15.807866666655173,
+        "anydoc": 112.7033400000073
+      }
+    },
+    {
+      "name": "handmade-blockstyle.rtf",
+      "format": "rtf",
+      "bytes": 436,
+      "out": {
+        "blood": {
+          "chars": 111
+        },
+        "anydoc": {
+          "chars": 126
+        },
+        "markkit": {
+          "error": "Unsupported format: RTF support requires the 'rtf' feature"
+        }
+      },
+      "us": {
+        "blood": 6.931809999999435,
+        "anydoc": 35.07078333333387
+      }
+    },
+    {
+      "name": "handmade-cocoa.rtf",
+      "format": "rtf",
+      "bytes": 1455,
+      "out": {
+        "blood": {
+          "chars": 280
+        },
+        "anydoc": {
+          "chars": 282
+        },
+        "markkit": {
+          "error": "Unsupported format: RTF support requires the 'rtf' feature"
+        }
+      },
+      "us": {
+        "blood": 16.629143333339016,
+        "anydoc": 98.52079000001443
+      }
+    },
+    {
+      "name": "handmade-math.rtf",
+      "format": "rtf",
+      "bytes": 955,
+      "out": {
+        "blood": {
+          "chars": 60
+        },
+        "anydoc": {
+          "chars": 176
+        },
+        "markkit": {
+          "error": "Unsupported format: RTF support requires the 'rtf' feature"
+        }
+      },
+      "us": {
+        "blood": 10.765469999993607,
+        "anydoc": 95.13179999999313
+      }
+    },
+    {
+      "name": "handmade-merge.rtf",
+      "format": "rtf",
+      "bytes": 475,
+      "out": {
+        "blood": {
+          "chars": 153
+        },
+        "anydoc": {
+          "chars": 197
+        },
+        "markkit": {
+          "error": "Unsupported format: RTF support requires the 'rtf' feature"
+        }
+      },
+      "us": {
+        "blood": 6.059673333341682,
+        "anydoc": 49.027639999985695
+      }
+    },
+    {
+      "name": "text.rtf",
+      "format": "rtf",
+      "bytes": 20136,
+      "out": {
+        "blood": {
+          "chars": 1045
+        },
+        "anydoc": {
+          "chars": 1300
+        },
+        "markkit": {
+          "error": "Unsupported format: RTF support requires the 'rtf' feature"
+        }
+      },
+      "us": {
+        "blood": 188.25555102049125,
+        "anydoc": 1522.335224489863
+      }
+    },
+    {
+      "name": "handmade-mixed.pdf",
+      "format": "pdf",
+      "bytes": 1067,
+      "out": {
+        "blood": {
+          "chars": 75
+        },
+        "anydoc": {
+          "error": "page 2 of 2 needs OCR"
+        },
+        "markkit": {
+          "chars": 23
+        }
+      },
+      "us": {
+        "blood": 18.250450000001972,
+        "markkit": 215.1036066666711
+      }
+    },
+    {
+      "name": "handmade-scanned.pdf",
+      "format": "pdf",
+      "bytes": 1046,
+      "out": {
+        "blood": {
+          "error": "Invalid document or size limit"
+        },
+        "anydoc": {
+          "error": "all 2 pages need OCR"
+        },
+        "markkit": {
+          "error": "empty"
+        }
+      },
+      "us": {}
+    },
+    {
+      "name": "text.pdf",
+      "format": "pdf",
+      "bytes": 90060,
+      "out": {
+        "blood": {
+          "chars": 1028
+        },
+        "anydoc": {
+          "chars": 1074
+        },
+        "markkit": {
+          "chars": 1134
+        }
+      },
+      "us": {
+        "blood": 726.3759999993702,
+        "anydoc": 19112.31045454505,
+        "markkit": 13964.96754545528
+      }
+    },
+    {
+      "name": "handmade-blockstyle.doc",
+      "format": "doc",
+      "bytes": 9728,
+      "out": {
+        "blood": {
+          "chars": 56
+        },
+        "anydoc": {
+          "chars": 65
+        },
+        "markkit": {
+          "error": "Unsupported format: legacy Word (.doc) support requires the 'doc' feature"
+        }
+      },
+      "us": {
+        "blood": 4.533411764771468,
+        "anydoc": 38.763431372667675
+      }
+    },
+    {
+      "name": "handmade-cyrillic.doc",
+      "format": "doc",
+      "bytes": 5632,
+      "out": {
+        "blood": {
+          "chars": 38
+        },
+        "anydoc": {
+          "chars": 38
+        },
+        "markkit": {
+          "error": "Unsupported format: legacy Word (.doc) support requires the 'doc' feature"
+        }
+      },
+      "us": {
+        "blood": 4.006954802263996,
+        "anydoc": 29.36522033898223
+      }
+    },
+    {
+      "name": "handmade-shiftjis.doc",
+      "format": "doc",
+      "bytes": 5632,
+      "out": {
+        "blood": {
+          "chars": 37
+        },
+        "anydoc": {
+          "chars": 20
+        },
+        "markkit": {
+          "error": "Unsupported format: legacy Word (.doc) support requires the 'doc' feature"
+        }
+      },
+      "us": {
+        "blood": 3.5980508474818573,
+        "anydoc": 15.52970621469799
+      }
+    },
+    {
+      "name": "text.doc",
+      "format": "doc",
+      "bytes": 20480,
+      "out": {
+        "blood": {
+          "chars": 1081
+        },
+        "anydoc": {
+          "chars": 1229
+        },
+        "markkit": {
+          "error": "Unsupported format: legacy Word (.doc) support requires the 'doc' feature"
+        }
+      },
+      "us": {
+        "blood": 25.92572916667753,
+        "anydoc": 362.85616666676407
+      }
+    },
+    {
+      "name": "handmade-multimaster.ppt",
+      "format": "ppt",
+      "bytes": 9728,
+      "out": {
+        "blood": {
+          "chars": 46
+        },
+        "anydoc": {
+          "chars": 54
+        },
+        "markkit": {
+          "error": "Unsupported format: legacy PowerPoint (.ppt) support requires the 'ppt' feature"
+        }
+      },
+      "us": {
+        "blood": 8.434754902041545,
+        "anydoc": 24.06270588236272
+      }
+    },
+    {
+      "name": "handmade-sparsenotes.ppt",
+      "format": "ppt",
+      "bytes": 9728,
+      "out": {
+        "blood": {
+          "chars": 64
+        },
+        "anydoc": {
+          "chars": 66
+        },
+        "markkit": {
+          "error": "Unsupported format: legacy PowerPoint (.ppt) support requires the 'ppt' feature"
+        }
+      },
+      "us": {
+        "blood": 6.347990196053277,
+        "anydoc": 27.106058823490315
+      }
+    },
+    {
+      "name": "pres.ppt",
+      "format": "ppt",
+      "bytes": 464384,
+      "out": {
+        "blood": {
+          "chars": 271
+        },
+        "anydoc": {
+          "chars": 250
+        },
+        "markkit": {
+          "error": "Unsupported format: legacy PowerPoint (.ppt) support requires the 'ppt' feature"
+        }
+      },
+      "us": {
+        "blood": 36.48850000172388,
+        "anydoc": 173.4954999992624
+      }
+    },
+    {
+      "name": "sheet.xls",
+      "format": "xls",
+      "bytes": 7168,
+      "out": {
+        "blood": {
+          "chars": 378
+        },
+        "anydoc": {
+          "chars": 396
+        },
+        "markkit": {
+          "chars": 380
+        }
+      },
+      "us": {
+        "blood": 15.066762589857907,
+        "anydoc": 168.43343165467775,
+        "markkit": 71.52148201436026
+      }
+    },
+    {
+      "name": "handmade-sheet.xlsb",
+      "format": "xlsb",
+      "bytes": 1602,
+      "out": {
+        "blood": {
+          "chars": 352
+        },
+        "anydoc": {
+          "chars": 369
+        },
+        "markkit": {
+          "error": "empty"
+        }
+      },
+      "us": {
+        "blood": 33.23490333331089,
+        "anydoc": 160.83707333333828
+      }
+    },
+    {
+      "name": "10000-rows.csv",
+      "format": "csv",
+      "bytes": 180023,
+      "out": {
+        "blood": {
+          "chars": 260051
+        },
+        "anydoc": {
+          "chars": 260051
+        },
+        "markkit": {
+          "chars": 260051
+        }
+      },
+      "us": {
+        "blood": 2410.1310000027297,
+        "anydoc": 36120.635200000834,
+        "markkit": 31698.17940000212
+      }
+    }
+  ]
+}

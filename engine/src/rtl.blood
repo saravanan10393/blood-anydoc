@@ -404,7 +404,18 @@ priv fn logical_pdf(text: str, order: i32, mut report: OrderReport) -> str fails
     if order == 1 { return text.clone() }
     let d = std.bytes.of_str(text)
     let possible = false
-    for c in d { if (c >= 214 && c <= 223) || c >= 239 || c == 224 { possible = true; break } }
+    // Ligatures and full-width punctuation share the leading UTF-8
+    // byte of presentation forms. They do not require a bidi pass.
+    let pos = 0u64
+    while pos < d.len() {
+        let c = d[pos]
+        if (c >= 214 && c <= 224) || c >= 239 {
+            let (cp,_) = rtl_decode(d,pos)
+            if (cp >= 64285 && cp <= 65023) || (cp >= 65136 && cp <= 65276) ||
+               bidi_class(cp) == 2 { possible = true; break }
+        }
+        pos += 1
+    }
     if !possible { return text.clone() }
     if order != 2 && std.bytes.find_byte(d,0,d.len(),217) < d.len() {
         let joined = std.bytes.Bytes.new()

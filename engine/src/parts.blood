@@ -139,9 +139,10 @@ priv fn read_parts(z: zip.Archive, k: i32, notes: bool, mut strings: Vec<str>, m
             let .Some(index) = z.find(path) else { break }
             bytes += z.entries()[index].uncompressed_size
             if bytes > 67108864 { return false }
-            if k == 5 && (order.len() > 1 || item.label != "Sheet1") { paragraph(mut out,item.label,2,false) }
+            if k == 5 && order.len() > 1 { paragraph(mut out,item.label,2,false) }
             let part_opts = if k == 5 { sheet_limits() } else { limits() }
-            if !scan(z.bytes_at(index,part_opts)?,k,mut strings,mut out)? { return false }
+            let name = if k == 5 && order.len() == 1 && item.label != "Sheet1" { item.label.clone() } else { "" }
+            if !scan_named(z.bytes_at(index,part_opts)?,k,name,mut strings,mut out)? { return false }
             if k == 4 && !slide_extras(z,path,notes,mut bytes,mut strings,mut out)? { return false }
             count += 1
             break

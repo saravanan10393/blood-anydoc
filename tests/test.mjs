@@ -71,3 +71,43 @@ workbook.writeUInt16LE(3,packedRow+4+24-2)
 assert.throws(()=>convert(workbook,'xls'))
 const gapRow=convert(read('tests/ods/handmade-gaps.ods'),'ods').split('\n').find(row=>row.startsWith('| left |'))
 assert.equal(gapRow.split('|')[1012].trim(),'column 1012')
+
+assert.equal(convert(read('tests/xlsx/handmade-merged.xlsx'),'xlsx'),
+  reference(read('tests/xlsx/handmade-merged.xlsx'),'xlsx'))
+
+// Minimal compound file with a regular PowerPoint Document stream.
+// Only text boxes with touching edges should become a table.
+function record(type,bytes,container=false){
+  const head=Buffer.alloc(8)
+  head.writeUInt16LE(container?15:0)
+  head.writeUInt16LE(type,2)
+  head.writeUInt32LE(bytes.length,4)
+  return Buffer.concat([head,bytes])
+}
+function slideBoxes(offset){
+  const boxes=['Color','Count','Blue','2'].map((text,i)=>{
+    const x=i%2*100+(i===3?offset:0),y=Math.floor(i/2)*60
+    const bounds=Buffer.alloc(16)
+    ;[x,y,x+100,y+60].forEach((v,k)=>bounds.writeUInt32LE(v,k*4))
+    const textBox=record(0xf00d,record(4000,Buffer.from(text,'utf16le')),true)
+    return record(0xf004,Buffer.concat([record(0xf00f,bounds),textBox]),true)
+  })
+  const ppt=Buffer.alloc(11*512)
+  Buffer.from('d0cf11e0a1b11ae1','hex').copy(ppt)
+  ppt.writeUInt16LE(9,30)
+  ppt.writeUInt32LE(1,44)
+  ppt.writeUInt32LE(1,48)
+  ppt.writeUInt32LE(0,76)
+  ppt.fill(255,512,1024)
+  for(let i=0;i<10;i++)ppt.writeUInt32LE(i===0?0xfffffffd:i===1||i===9?0xfffffffe:i+1,512+i*4)
+  const name=Buffer.from('PowerPoint Document\0','utf16le')
+  name.copy(ppt,1024)
+  ppt.writeUInt16LE(name.length,1024+64)
+  ppt[1024+66]=2
+  ppt.writeUInt32LE(2,1024+116)
+  ppt.writeUInt32LE(4096,1024+120)
+  record(0xf003,Buffer.concat(boxes),true).copy(ppt,1536)
+  return ppt
+}
+assert.match(convert(slideBoxes(0),'ppt'),/\| Color \| Count \|[\s\S]+\| Blue \| 2 \|/)
+assert.doesNotMatch(convert(slideBoxes(5),'ppt'),/\|/)

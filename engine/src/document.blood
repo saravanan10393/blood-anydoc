@@ -4,13 +4,18 @@ namespace anydoc
 // never an authentication primitive.
 @overflow(wrap)
 priv fn fingerprint(d: [u8]) -> u64 {
-    let h = 14695981039346656037u64
+    extend_hash(14695981039346656037u64,d)
+}
+
+@overflow(wrap)
+priv fn extend_hash(h0: u64, d: [u8]) -> u64 {
+    let h = h0
     for b in d { h = (h ^ b.to_u64()) * 1099511628211u64 }
     h
 }
 
 priv struct ChunkState {
-    words: Map<u64,str> = Map.new<u64,str>()
+    words: WordIndex = WordIndex {}
     budget: u64
     page: u64
     ordinal: u64 = 0

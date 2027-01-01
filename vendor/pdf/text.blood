@@ -338,6 +338,7 @@ priv struct TextResources {
     priv images_left: u64 = 8192,
     priv spatial: SpatialPage = SpatialPage {},
     priv maps: Vec<FontMap> = [],
+    priv selected: Map<u32,u64> = Map.new<u32,u64>(),
     priv map_budget: u64 = 16777216,
     priv active: u64 = 0,
     priv form_depth: u64 = 0,
@@ -455,6 +456,18 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
         let .Some(selected) = text_resolve(data, mut doc, mut res, id)? else { return }
         font = selected
     }
+    // Resource names can change scope inside a form. Cache only after
+    // resolution, by font object identity within this document.
+    let active = res.selected.get(font.idx) ?? 0
+    if active != 0 {
+        res.active = active
+        return
+    }
+    select_font(data,mut doc,mut res,font)?
+    if res.selected.len() < 256 { res.selected.insert(font.idx,res.active) }
+}
+
+priv fn select_font(data: [u8], mut doc: Doc, mut res: TextResources, font: ObjId) fails { Error } {
     let width = 1u64
     if text_entry(data, mut doc, mut res, font, "Subtype")? is .Some(subtype) {
         if obj_is_name(data,doc.arena,doc.objstm_pool.view_of(),subtype,"Type0") { width = 2 }
@@ -508,6 +521,14 @@ priv fn check_text_font(data: [u8], mut doc: Doc, mut res: TextResources, name: 
                 if parsed.chars.len() < 256 && enc is .Some(id) && arena_get(doc.arena,id) is .Dict { .. } &&
                    text_entry(data,mut doc,mut res,id,"Differences")? is .Some(diff) {
                     apply_differences(data,mut doc,mut res,font,diff,mut parsed.chars,true)?
+                }
+            }
+            // Cache single-byte destinations after applying all overrides.
+            // Keep multi-byte text and complex scripts on the full decoder.
+            if !parsed.noto307 && parsed.chars.len() >= 32 {
+                for c in 0u64..256 {
+                    let text = parsed.chars.get(c.to_u32()) ?? ""
+                    if text.len() == 1 { parsed.direct[c] = text.byte(0) }
                 }
             }
             res.maps.push(move parsed)
@@ -757,6 +778,7 @@ priv fn extract_page_text(
     let marks = Actual {}
     let fonts = Vec.new<u64>()
     let graphics = GraphicsStack {}
+    let transforms = res.grid && std.bytes.find(stream,0,stream.len(),"cm") < stream.len()
     let st = TextState { in_text: false, has_on_line: false, has_tm: false, tm_y: 0.0 }
     let arr_depth: u64 = 0; let arr_start: u64 = 0; let in_top_arr: bool = false
     let dict_depth: u64 = 0; let open_kinds: [u8; 128] = [0u8; 128]; let open_len: u64 = 0
@@ -882,7 +904,7 @@ priv fn extract_page_text(
                     resource_name = .None
                     if !st.in_text {
                         if kl == 2u64 && b == 'B' && stream[p + 1u64] == 'T' {
-                            if res.grid {
+                            if transforms {
                                 graphics_between(stream,st.end_op,p,mut graphics) catch { _ => graphics.disabled = true }
                             }
                             st = begin_text(st,out.len(),stream,p)
@@ -1054,11 +1076,22 @@ priv fn push_out_byte(mut out: std.bytes.Bytes, b: u8, max_out: u64) fails { Err
 priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind: StrKind, start: u64, end: u64, mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
     if res.active == 0 || (res.active > res.maps.len() && res.active < STANDARD_METRICS) { st.known_width = false }
     if res.active == 0 { emit_raw(stream,kind,start,end,mut out,max_out)?; return }
-    let bytes = std.bytes.Bytes.new()
-    emit_raw(stream,kind,start,end,mut bytes,max_out)?
+    // Unescaped literals already contain the font codes. Decode directly
+    // from the stream, allocating scratch space only for hex or escapes.
+    if kind is .LitRaw {
+        check_out_budget(0,end-start,max_out)?
+        emit_codes(res,mut st,stream[start..end],mut out,max_out)?
+    } else {
+        let bytes = std.bytes.Bytes.new()
+        emit_raw(stream,kind,start,end,mut bytes,max_out)?
+        emit_codes(res,mut st,bytes,mut out,max_out)?
+    }
+}
+
+priv fn emit_codes(res: TextResources, mut st: TextState, bytes: [u8], mut out: std.bytes.Bytes, max_out: u64) fails { Error } {
     // Document mode preserves surrounding runs when a CID is truncated.
     // Raw extraction remains strict for callers validating the source.
-    if res.active == 4294967291 { japanese(bytes.view_of(),mut out,max_out)?; return }
+    if res.active == 4294967291 { japanese(bytes,mut out,max_out)?; return }
     if res.locate && bytes.len()%2 != 0 &&
         (res.active == 4294967293 || (res.active < 4294967292 && res.maps[res.active-1].width == 2)) {
         check_out_budget(out.len(),3,max_out)?
@@ -1072,7 +1105,7 @@ priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind
         return
     }
     if res.active >= 4294967292 {
-        for c in bytes.view_of() {
+        for c in bytes {
             if res.active >= STANDARD_METRICS && st.known_width {
                 let widths = res.standard[res.active-STANDARD_METRICS].advances
                 if c.to_u64() < widths.len() && widths[c.to_u64()] > 0 {
@@ -1090,8 +1123,8 @@ priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind
     let map = res.maps[res.active-1]
     if bytes.len()%map.width != 0 { fail .Unsupported { what: "partial CID" } }
     for i in 0..(bytes.len()/map.width) {
-        let code = if map.width == 1 { bytes.byte(i).to_u32() }
-            else { std.bytes.load_u16_be(bytes.view_of(),2*i).to_u32() }
+        let code = if map.width == 1 { bytes[i].to_u32() }
+            else { std.bytes.load_u16_be(bytes,2*i).to_u32() }
         if map.noto307 {
             if i == 0 && out.len() == st.start && st.previous.pending_mark != 0 {
                 let before = st.previous
@@ -1118,6 +1151,10 @@ priv fn emit_str_slice(res: TextResources, mut st: TextState, stream: [u8], kind
             push_out_byte(mut out,32,max_out)?
         }
         st.moved = 0.0
+        if code < 256 && map.direct[code.to_u64()] != 0 {
+            push_out_byte(mut out,map.direct[code.to_u64()],max_out)?
+            continue
+        }
         let entry = map.chars.get(code) ?? ""
         if map.win_missing && entry.is_empty() && code >= 32 && code <= 126 {
             push_out_byte(mut out,code.to_u8(),max_out)?

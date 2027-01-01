@@ -1,8 +1,8 @@
 subset,file,pages,error,review,tables,columnBlocks,pairs,predicted,expected,tokens,matched,nonempty
-data,eu-001.pdf,3,,0,10,0,328,331,427,766,766,1
+data,eu-001.pdf,3,,0,10,0,334,337,427,766,766,1
 data,eu-002.pdf,1,,0,1,1,53,53,53,243,240,1
 data,eu-003.pdf,1,,0,1,0,40,40,97,230,230,1
-data,eu-004.pdf,15,,0,16,0,1153,1166,1329,5411,5406,1
+data,eu-004.pdf,15,,0,16,0,1173,1186,1329,5411,5406,1
 data,eu-005.pdf,2,,0,3,0,99,108,205,658,658,1
 data,eu-006.pdf,3,,0,4,0,148,150,157,935,935,1
 data,eu-007.pdf,6,,0,6,0,79,85,157,2141,2137,1
@@ -11,8 +11,8 @@ data,eu-009a.pdf,1,,0,0,0,0,0,29,245,245,1
 data,eu-010.pdf,1,,0,1,0,28,28,31,174,171,1
 data,eu-011.pdf,4,,0,1,1,38,38,49,1914,1912,1
 data,eu-012.pdf,7,,0,8,0,233,234,294,1958,1957,1
-data,eu-013.pdf,12,,0,2,0,44,74,102,4315,4315,1
-data,eu-014.pdf,5,,0,2,0,7,14,19,1793,1793,1
+data,eu-013.pdf,12,,0,2,0,59,59,102,4315,4315,1
+data,eu-014.pdf,5,,0,1,1,7,7,19,1793,1793,1
 data,eu-015.pdf,2,,0,2,0,218,307,341,489,489,1
 data,eu-016.pdf,3,,0,1,0,266,274,274,800,795,1
 data,eu-017.pdf,3,,0,2,0,239,269,247,763,758,1
@@ -55,11 +55,11 @@ data,us-026.pdf,1,,0,1,0,95,98,103,438,407,1
 data,us-027.pdf,4,,0,1,0,85,85,142,2301,2223,1
 data,us-028.pdf,4,,0,2,0,79,79,85,1684,1652,1
 data,us-029.pdf,3,,0,1,0,52,52,55,1137,1086,1
-data,us-030.pdf,3,,0,2,0,10,29,65,1049,1030,1
+data,us-030.pdf,3,,0,3,0,20,40,65,1049,1030,1
 data,us-031a.pdf,3,,0,1,0,66,66,71,1240,1213,1
 data,us-032.pdf,1,,0,0,0,0,0,20,373,360,1
-data,us-033.pdf,3,,0,4,0,270,291,290,827,789,1
-data,us-034.pdf,3,,0,3,0,494,510,520,869,825,1
+data,us-033.pdf,3,,0,3,0,270,272,290,827,789,1
+data,us-034.pdf,3,,0,2,0,494,494,520,869,825,1
 data,us-035a.pdf,4,,0,4,0,415,496,452,1018,999,1
 data,us-036.pdf,3,,0,0,0,0,0,19,622,621,1
 data,us-037.pdf,1,,0,3,0,221,253,257,345,343,1
@@ -81,11 +81,11 @@ holdout,column_span_1.pdf,1,,0,1,0,0,617,0,554,554,1
 holdout,column_span_2.pdf,1,,0,0,0,0,0,0,324,322,1
 holdout,detect_vertical_false.pdf,1,,1,1,0,0,10,0,227,198,1
 holdout,diesel_engines.pdf,23,,0,20,0,0,360,0,15408,15357,1
-holdout,district_health.pdf,1,,0,5,0,0,58,0,647,644,1
+holdout,district_health.pdf,1,,0,3,0,0,52,0,647,644,1
 holdout,edge_tol.pdf,1,,0,2,0,0,5,0,173,169,1
 holdout,electoral_roll.pdf,1,,0,0,0,0,0,0,564,504,1
 holdout,empty.pdf,1,,1,0,0,0,0,0,0,0,0
-holdout,foo.pdf,1,,0,2,0,0,29,0,478,464,1
+holdout,foo.pdf,1,,0,3,0,0,40,0,478,464,1
 holdout,good_energy.pdf,2,,0,4,0,0,752,0,1055,1055,1
 holdout,health.pdf,1,,0,3,0,0,276,0,482,478,1
 holdout,health_protected.pdf,0,unsupported PDF feature: encrypted PDF,0,0,0,0,0,0,0,0,0
@@ -138,5 +138,5 @@ validation,spreadsheet_no_bounding_frame.pdf,1,,0,1,0,0,263,0,445,445,1
 validation,sydney_disclosure_contract.pdf,2,,0,0,0,0,0,0,318,318,1
 validation,twotables.pdf,1,,0,1,0,0,13,0,116,113,1
 validation,us-007.pdf,2,,0,1,0,0,19,0,916,910,1
-validation,us-017.pdf,4,,0,1,0,0,7,0,1905,1893,1
+validation,us-017.pdf,4,,0,0,1,0,0,0,1905,1893,1
 validation,us-024.pdf,2,,0,1,0,0,22,0,166,166,1

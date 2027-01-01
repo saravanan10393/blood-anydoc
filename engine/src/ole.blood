@@ -176,6 +176,11 @@ priv fn ppt_text(d: [u8], mut out: std.bytes.Bytes) -> bool {
         if p+n > d.len() { break }
         if container {
             if depth >= 128 { return false }
+            if ty == 61443 && slide_grid(d[p..p+n],mut out) {
+                if out.len() > 64000000 { return false }
+                p += n
+                continue
+            }
             if ty == 1016 { p += n; continue }
             ends[depth] = p+n
             depth += 1
