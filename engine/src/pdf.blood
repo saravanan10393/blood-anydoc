@@ -46,6 +46,7 @@ priv fn read_pdf(data: [u8], spec: str, json: bool, mode: i32, order: i32, optio
         if bottom*3 < ends.len()*2 { footer = "" }
     }
     let chunks = ChunkState { budget: if options > 8192 { options-8192 } else { options }, page: 1 }
+    if mode == 1 { collect_words(raw,mut chunks.words) }
     let annotations_left = 16384u64
     let recovered = false
     let start = 0u64

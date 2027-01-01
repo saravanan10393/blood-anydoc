@@ -8,6 +8,8 @@ pub struct Run {
     pub size: f64
     pub end_x: f64
     pub text: str
+    pub advance: f64 = 0.0
+    pub matrix: AxisMatrix = AxisMatrix {}
 }
 
 @derive(Copy)
@@ -36,9 +38,12 @@ priv fn position_run(mut res: TextResources, st: TextState, d: [u8]) {
     let text = std.text.from_utf8_lossy(d[st.anchor..]).trim()
     if text.is_empty() { return }
     let chars = 0u64
-    for c in std.bytes.of_str(text) { if (c & 192) != 128 { chars += 1 } }
+    for i in 0..text.len() { if (text.byte(i) & 192) != 128 { chars += 1 } }
     res.positions_left -= 1
-    res.spatial.runs.push(Run { x: st.tm_x, y: st.tm_y, size, end_x: st.tm_x+size*chars.to_f64()*0.5, text: text.clone() })
+    let measured = if st.known_width && !st.stretched && st.measured > 0.0 {
+        st.measured*st.tm_scale
+    } else { 0.0 }
+    res.spatial.runs.push(Run { advance: measured, matrix: st.matrix, x: st.tm_x, y: st.tm_y, size, end_x: st.tm_x+size*chars.to_f64()*0.5, text: move text })
 }
 
 // Record explicit rectangle operators only in stroked paths. Never read
@@ -88,4 +93,97 @@ pub fn info_string(data: [u8], mut doc: Doc, key: str) -> str fails { Error } {
     let raw = span_to_str_lossy(data,doc.arena.pool,doc.objstm_pool,span)
     if raw.contains("�") { return "" }
     raw
+}
+
+// The public geometry API reports local coordinates. For layout, carry
+// the axis-aligned graphics transform across BT/ET and saved contexts.
+// A rotated, skewed or unbounded context cannot provide horizontal guides.
+@derive(Copy)
+pub struct AxisMatrix {
+    pub sx: f64 = 1.0
+    pub sy: f64 = 1.0
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub valid: bool = true
+}
+
+priv struct GraphicsStack {
+    current: AxisMatrix = AxisMatrix {}
+    saved: Vec<AxisMatrix> = []
+    disabled: bool = false
+}
+
+priv fn graphics_between(stream: [u8], start: u64, end: u64, mut g: GraphicsStack) fails { Error } {
+    if g.disabled || start >= end { return }
+    if std.bytes.find_byte(stream,start,end,113) == end && std.bytes.find_byte(stream,start,end,81) == end &&
+       std.bytes.find_byte(stream,start,end,66) == end && std.bytes.find(stream,start,end,"cm") == end { return }
+    let lexer = Lexer.new(start,end)
+    // Most operands belong to drawing commands. Record their spans
+    // and only decode coordinates when the operator is actually cm.
+    let starts = [0u64;6]
+    let ends = [0u64;6]
+    let n = 0u64
+    while lexer.pos < end {
+        let a = skip_ws_at(stream,lexer.pos,end)
+        if a >= end { break }
+        let c = stream[a]
+        let b = a
+        let keyword = false
+        if (c >= 48 && c <= 57) || c == 45 || c == 43 || c == 46 {
+            if c == 45 || c == 43 { b += 1 }
+            let first = b
+            while b < end && stream[b] >= 48 && stream[b] <= 57 { b += 1 }
+            let digits = b-first
+            if b < end && stream[b] == 46 {
+                b += 1
+                let dot = b
+                while b < end && stream[b] >= 48 && stream[b] <= 57 { b += 1 }
+                digits += b-dot
+            }
+            if digits > 0 && digits <= 15 && (b == end || !is_pdf_regular(stream[b])) {
+                lexer.pos = b
+                if n < 6 { starts[n] = a; ends[n] = b; n += 1 } else { n = 0 }
+                continue
+            }
+        } else if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) {
+            b += 1
+            while b < end && is_pdf_regular(stream[b]) { b += 1 }
+            lexer.pos = b
+            keyword = true
+        }
+        if !keyword {
+            // The lexer owns strings, escapes, names and delimiters.
+            let token = next_token(stream,mut lexer)?
+            if token.kind is .Eof { break }
+            if (token.kind is .Int(_) || token.kind is .Real) && n < 6 {
+                starts[n] = token.start
+                ends[n] = token.end
+                n += 1
+                continue
+            }
+            n = 0
+            continue
+        }
+        if b-a == 2 && c == 66 && stream[a+1] == 73 { g.disabled = true; return }
+        if b-a == 1 && c == 113 {
+            if g.saved.len() >= 128 { g.disabled = true; return }
+            g.saved.push(g.current)
+        } else if b-a == 1 && c == 81 {
+            g.current = g.saved.pop() catch { _ => { g.disabled = true; return } }
+        } else if b-a == 2 && c == 99 && stream[a+1] == 109 {
+            let args = [0.0f64;6]
+            for i in 0..n { args[i] = parse_pdf_real(stream,starts[i],ends[i]) }
+            if n != 6 || args[1] != 0.0 || args[2] != 0.0 { g.current.valid = false }
+            g.current.x += g.current.sx*args[4]
+            g.current.y += g.current.sy*args[5]
+            g.current.sx *= args[0]
+            g.current.sy *= args[3]
+            if !(g.current.sx > 0.00001 && g.current.sx < 10000.0 &&
+                f64_abs(g.current.sy) > 0.00001 && f64_abs(g.current.sy) < 10000.0 &&
+                f64_abs(g.current.x) < 1000000.0 && f64_abs(g.current.y) < 1000000.0) {
+                g.current.valid = false
+            }
+        }
+        n = 0
+    }
 }

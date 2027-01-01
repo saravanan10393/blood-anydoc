@@ -64,6 +64,9 @@ class Engine:
         size = min(MAX, 2*len(data)+256)
         with self._buffer(len(data)) as source:
             self.memory.write(self.store, data, source)
+            if name == 'convert' and args == (None,):
+                detected = self.exports['detect'](self.store, source, len(data))
+                args = (16 if detected == 10 else detected,)
             while True:
                 with self._buffer(size) as output:
                     n = self.exports[name](self.store, source, len(data), *args, output, size)
@@ -73,15 +76,22 @@ class Engine:
                         return self.memory.read(self.store, output, output+n).decode('utf8')
                     size = n
 
-    def markdown(self, data, format=None, *, rtl=None, include_word_extras=False):
+    def markdown(self, data, format=None, *, layout=None, rtl=None, include_word_extras=False):
+        if layout is not None and layout != 'raw' and format not in (None, 'pdf'):
+            raise ValueError('layout requires PDF')
+        mode = ('raw', 'auto', 'columns', 'tables').index('auto' if layout is None else layout)
         if include_word_extras:
-            if format not in (None, 'docx') or rtl is not None:
+            if format not in (None, 'docx') or rtl is not None or layout not in (None, 'raw'):
                 raise ValueError('Word extras require DOCX Markdown')
             return self._run('convert', data, 19)
         if rtl is not None:
             if format not in (None, 'pdf'):
                 raise ValueError('rtl requires PDF')
-            return self._run('pdf_ordered', data, 0, 0, 0, ORDERS.index(rtl), 1)
+            return self._run('pdf_ordered', data, 0, 0, mode, ORDERS.index(rtl), 1)
+        if mode and (format == 'pdf' or layout is not None):
+            return self._run('convert', data, 15 + mode)
+        if format is None and layout is None:
+            return self._run('convert', data, None)
         return self._run('convert', data, FORMATS.index(format))
 
     def document(self, data, format=None, *, max_words=256, strip_headers=False, rtl=None):

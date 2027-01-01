@@ -1,0 +1,74 @@
+namespace anydoc
+
+// A binary PowerPoint table can be an OfficeArtSpgrContainer of
+// touching text boxes. Inspect direct child shapes only. Nested groups,
+// overlapping shapes and inconsistent column edges keep their original
+// text order. Decorative strokes have no text and need no cell.
+priv struct SlideBox {
+    left: u64
+    top: u64
+    right: u64
+    bottom: u64
+    text: str
+}
+
+priv fn slide_grid(d: [u8], mut out: std.bytes.Bytes) -> bool {
+    if d.len() > 8388608 { return false }
+    let boxes = Vec.new<SlideBox>()
+    let p = 0u64
+    while p < d.len() {
+        if p+8 > d.len() || word(d,p+2) != 61444 || (d[p] & 15) != 15 { return false }
+        let end = p+8+longword(d,p+4)
+        if end > d.len() { return false }
+        p += 8
+        let box = SlideBox { left: 0, top: 0, right: 0, bottom: 0, text: "" }
+        while p < end {
+            if p+8 > end { return false }
+            let kind = word(d,p+2)
+            let n = longword(d,p+4)
+            p += 8
+            if p+n > end { return false }
+            if kind == 61455 && n == 16 {
+                box.left = longword(d,p)
+                box.top = longword(d,p+4)
+                box.right = longword(d,p+8)
+                box.bottom = longword(d,p+12)
+            } else if kind == 61453 {
+                let j = p
+                while j < p+n {
+                    if j+8 > p+n { return false }
+                    let ty = word(d,j+2)
+                    let stop = j+8+longword(d,j+4)
+                    if stop > p+n { return false }
+                    if ty == 4000 || ty == 4008 {
+                        if !box.text.is_empty() { return false }
+                        box.text = plain(d[j+8..stop],ty == 4000,false)
+                    }
+                    j = stop
+                }
+            } else if (d[p-8] & 15) == 15 { return false }
+            p += n
+        }
+        if box.text.is_empty() { continue }
+        if box.left >= box.right || box.top >= box.bottom || boxes.len() >= 8192 { return false }
+        boxes.push(move box)
+    }
+    if boxes.len() < 4 { return false }
+    let width = 1u64
+    while width < boxes.len() && boxes[width].top == boxes[0].top { width += 1 }
+    if width < 2 || width > 64 || width == boxes.len() || boxes.len()%width != 0 { return false }
+    for i in 0..boxes.len() {
+        let b = boxes[i]
+        let col = i%width
+        if b.left != boxes[col].left || b.right != boxes[col].right ||
+           b.top != boxes[i-col].top || b.bottom != boxes[i-col].bottom ||
+           (col != 0 && b.left != boxes[i-1].right) ||
+           (i >= width && b.top != boxes[i-width].bottom) { return false }
+    }
+    let grid = WordGrid {}
+    for b in boxes {
+        word_cell(mut grid,b.text,mut out)
+        if grid.columns == width { word_row(mut grid,mut out) }
+    }
+    true
+}

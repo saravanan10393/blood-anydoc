@@ -1,25 +1,25 @@
-{'baseline': 'aa6b1a682d1d5e8a91d258fe269137f9bf21e16785368166142e6da9b77a7ab2', 'blood': 'df68930bda7186cca0ca2abde60d27c8c1941f5256a3b4bf26b5bcb7e1b54697', 'lite': 'lite-2.26.0'}
+{'baseline': 'df68930bda7186cca0ca2abde60d27c8c1941f5256a3b4bf26b5bcb7e1b54697', 'blood': 'cea204834b86e386b0fa4cbba95174c2050f42a846f71ca0fc4d48270b8953e0', 'lite': 'lite-2.26.0'}
 All 10032 11966 9842
-baseline 98.017 96.431 1.032 {'ok': 9846, 'empty': 186}
-blood 98.074 96.512 0.834 {'ok': 9846, 'empty': 186}
+baseline 98.074 96.512 0.834 {'ok': 9846, 'empty': 186}
+blood 98.837 98.144 0.611 {'ok': 9846, 'empty': 186}
 lite 98.623 97.349 20.17 {'ok': 9844, 'empty': 188}
 DocBank 10 153 10
-baseline 95.394 91.049 54.913 {'ok': 10}
-blood 95.394 91.049 19.854 {'ok': 10}
+baseline 95.394 91.049 19.854 {'ok': 10}
+blood 97.409 95.43 13.259 {'ok': 10}
 lite 95.905 90.842 633.411 {'ok': 10}
 DocLayNet 10000 10000 9810
-baseline 97.723 95.906 1.029 {'ok': 9814, 'empty': 186}
-blood 97.793 96.004 0.831 {'ok': 9814, 'empty': 186}
+baseline 97.793 96.004 0.831 {'ok': 9814, 'empty': 186}
+blood 98.695 97.916 0.608 {'ok': 9814, 'empty': 186}
 lite 98.452 97.046 20.107 {'ok': 9812, 'empty': 188}
 FinTabNet 9 1472 9
-baseline 99.921 99.809 120.953 {'ok': 9}
-blood 99.924 99.821 102.016 {'ok': 9}
+baseline 99.924 99.821 102.016 {'ok': 9}
+blood 99.924 99.821 64.891 {'ok': 9}
 lite 99.677 99.371 4091.616 {'ok': 9}
 GovReport 4 239 4
-baseline 99.18 98.362 33.648 {'ok': 4}
-blood 99.216 98.434 25.232 {'ok': 4}
+baseline 99.216 98.434 25.232 {'ok': 4}
+blood 99.216 98.434 14.94 {'ok': 4}
 lite 99.918 99.997 799.944 {'ok': 4}
 PubTables 9 102 9
-baseline 96.662 96.263 6.534 {'ok': 9}
-blood 96.662 96.263 7.14 {'ok': 9}
+baseline 96.662 96.263 7.14 {'ok': 9}
+blood 96.797 96.578 3.476 {'ok': 9}
 lite 99.382 99.579 240.219 {'ok': 9}

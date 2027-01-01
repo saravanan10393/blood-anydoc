@@ -1,7 +1,7 @@
-data 67 errors 0 scorable 67 with text 67 tables in 58
-{'review': 0, 'tables': 201, 'columnBlocks': 6, 'pairs': 19825, 'predicted': 20543, 'expected': 22349, 'tokens': 96826, 'matched': 94646, 'nonempty': 67}
-holdout 47 errors 2 scorable 44 with text 43 tables in 31
-{'review': 3, 'tables': 107, 'columnBlocks': 0, 'pairs': 0, 'predicted': 8381, 'expected': 0, 'tokens': 36349, 'matched': 34100, 'nonempty': 43}
-validation 27 errors 0 scorable 27 with text 27 tables in 13
-{'review': 0, 'tables': 60, 'columnBlocks': 0, 'pairs': 0, 'predicted': 2265, 'expected': 0, 'tokens': 19068, 'matched': 18630, 'nonempty': 27}
-Unmatched adjacency diagnostics {'both sequences in text only': 1821, 'both cells found': 253, 'missing sequence in text': 450}
+data 67 errors 0 scorable 67 with text 67 tables in 60
+{'review': 0, 'tables': 200, 'columnBlocks': 9, 'pairs': 20237, 'predicted': 20943, 'expected': 22349, 'tokens': 96826, 'matched': 94701, 'nonempty': 67}
+holdout 47 errors 2 scorable 44 with text 43 tables in 33
+{'review': 3, 'tables': 106, 'columnBlocks': 0, 'pairs': 0, 'predicted': 7950, 'expected': 0, 'tokens': 36349, 'matched': 34105, 'nonempty': 43}
+validation 27 errors 0 scorable 27 with text 27 tables in 14
+{'review': 0, 'tables': 35, 'columnBlocks': 1, 'pairs': 0, 'predicted': 2472, 'expected': 0, 'tokens': 19068, 'matched': 18630, 'nonempty': 27}
+Unmatched adjacency diagnostics {'both cells found': 232, 'both sequences in text only': 1432, 'missing sequence in text': 448}

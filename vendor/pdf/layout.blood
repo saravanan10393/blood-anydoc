@@ -8,6 +8,7 @@ priv struct Baseline {
     y: f64 = 0.0
     size: f64 = 0.0
     advance: f64 = 0.0
+    face: u64 = 0
     scale: f64 = 1.0
     valid: bool = false
     noto: u64 = 0
@@ -81,6 +82,17 @@ priv fn mark_position(mut st: TextState, op: u8, operands: [ContentOp], length: 
         st.pos.y += y*st.pos.scale
     }
     st.pos.valid = true
+}
+
+// Standard 14 Latin letter widths, in thousandths of an em. Only
+// consider adjacent isolated letters in the same face, never numbers.
+priv fn letter_width(face: u64, c: u8) -> f64 {
+    let roman = [722u32,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,
+                 444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444]
+    let sans = [667u32,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,
+                556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500]
+    let i = if c >= 97 { c.to_u64()-71 } else { c.to_u64()-65 }
+    (if face == ROMAN_FACE { roman[i] } else { sans[i] }).to_f64()/1000.0
 }
 
 priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
@@ -189,7 +201,10 @@ priv fn finish_run(mut st: TextState, mut out: std.bytes.Bytes, end_op: u64) {
         else { pos.x-prev.x-size*prev_chars.to_f64()*0.5 }
     let measured_join = !backwards && prev.advance > 0.0 && gap >= -size*0.18 && gap < size*0.09 &&
         left < 128 && right < 128 && (chars == 1 || prev_chars == 1 || gap <= size*0.01)
-    let tight = measured_join || chars == 1 && prev_chars == 1 && gap <= size*0.35 &&
+    let pair = !backwards && chars == 1 && prev_chars == 1 && prev.face != 0 && prev.face == pos.face &&
+        ((left >= 65 && left <= 90) || (left >= 97 && left <= 122)) && right >= 97 && right <= 122 &&
+        f64_abs(pos.x-prev.x-size*letter_width(prev.face,left)) < size*0.08
+    let tight = pair || measured_join || chars == 1 && prev_chars == 1 && gap <= size*0.35 &&
         (rtl || (!backwards && prev.scale > 1.0 && pos.scale > 1.0 && left < 128 && right < 128))
     let punct = right == ',' || right == '.' || right == ';' || right == ':' ||
                 right == ')' || right == '!' || right == '?' || left == '(' || left == '-'

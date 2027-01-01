@@ -4,8 +4,8 @@
     "phrases": 11,
     "tokens": 58,
     "previous": {
-      "matched": 55,
-      "ordered": 9,
+      "matched": 57,
+      "ordered": 10,
       "replacements": 6
     },
     "blood": {
@@ -45,12 +45,12 @@
     "tokens": 58,
     "previous": {
       "matched": 54,
-      "ordered": 4,
-      "replacements": 7
+      "ordered": 5,
+      "replacements": 1
     },
     "blood": {
-      "matched": 54,
-      "ordered": 5,
+      "matched": 58,
+      "ordered": 7,
       "replacements": 1
     },
     "lite": {

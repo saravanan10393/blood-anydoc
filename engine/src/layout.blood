@@ -69,6 +69,11 @@ priv fn quality(d: [u8], mut out: std.bytes.Bytes) {
 priv fn render_page(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
     if mode != 2 && (std.bytes.find_byte(d,0,d.len(),10) < d.len() || std.bytes.find_byte(d,0,d.len(),9) < d.len() || std.bytes.find(d,0,d.len(),"....") < d.len()) {
         let joined = table_bands(d)
+        // Only gutters can produce a grid or a column block.
+        if std.bytes.find_byte(joined,0,joined.len(),9) == joined.len() {
+            render_bands(joined,mode,json,mut chunks,mut out)?
+            return
+        }
         let aligned = std.bytes.Bytes.new()
         aligned_rows(joined,mut aligned)
         render_bands(aligned,mode,json,mut chunks,mut out)?
@@ -77,6 +82,7 @@ priv fn render_page(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut 
 
 priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut out: std.bytes.Bytes) fails { pdf.Error } {
     let md = std.bytes.Bytes.new()
+    md.reserve(std.num.min<u64>(d.len(),65536))
     let p = 0u64
     let tables = 0u64
     let columns = 0u64
@@ -85,6 +91,17 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
         out.push_str(",\"tables\":[")
     }
     while p < d.len() {
+        // Copy uninterrupted prose in one slice, up to the first
+        // line containing a gutter. Each byte is scanned at most twice.
+        let tab = std.bytes.find_byte(d,p,d.len(),9)
+        if tab == d.len() {
+            layout_guard(out.len()+md.len()+d.len()-p)?
+            md.push_bytes(d[p..])
+            break
+        }
+        let first = tab
+        while first > p && d[first-1] != 10 { first -= 1 }
+        if first > p { md.push_bytes(d[p..first]); p = first }
         let line = measure_line(d,p)
         let width = line.width
         let end = line.b+1
@@ -95,6 +112,17 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
             while end < d.len() {
                 let next = measure_line(d,end)
                 if next.width != width { break }
+                if mode == 1 && width == 2 && rows >= 2 && numeric == 0 && next.digits &&
+                   d[end] >= 48 && d[end] <= 57 && next.b-end > 36 {
+                    // Keep the final header with the enumerated entries.
+                    let header = end-1
+                    while header > p && d[header-1] != 10 { header -= 1 }
+                    if std.bytes.find_byte(d,header,end,9)-header <= 24 {
+                        end = header
+                        rows -= 1
+                        break
+                    }
+                }
                 if next.digits { numeric += 1 }
                 if next.prose { prose += 1 }
                 rows += 1
@@ -103,6 +131,60 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
         }
         let column = rows >= 2 && width <= 4 && (mode == 2 || (mode == 1 && rows >= 3 && prose*2 > rows))
         let tabular = (rows >= 3 && width >= 5 && prose == 0 && std.bytes.find(d,p,line.b,"\tYes\t") < line.b) || (rows >= 3 && numeric*2 >= rows) || (rows >= 2 && width >= 3 && numeric > 0 && prose == 0)
+        // East Asian prose can have repeated tab stops around every
+        // number. A digit in a sentence is weak evidence for a cell.
+        if mode == 1 && width >= 4 && rows >= 4 && numeric == 0 && prose == 0 &&
+           d[p] == 9 && d[line.b+1] > 32 { tabular = true }
+        if mode == 1 && tabular && width <= 6 &&
+           (std.bytes.find(d,p,line.b,"，") < line.b || std.bytes.find(d,p,line.b,"、") < line.b ||
+            std.bytes.find(d,p,line.b,"。") < line.b) {
+            let values = 0u64
+            let a = p
+            while a < end && a < d.len() {
+                let b = std.bytes.find_byte(d,a,d.len(),10)
+                let c = a
+                while c < b {
+                    let e = std.bytes.find_byte(d,c,b,9)
+                    if amount(d[c..e]) { values += 1 }
+                    c = e+1
+                }
+                a = b+1
+            }
+            if values < rows { tabular = false }
+        }
+        if mode == 1 && width == 2 && rows >= 3 {
+            let labels = 0u64
+            let fragments = 0u64
+            let keyed = 0u64
+            let left = p
+            while left < end && left < d.len() {
+                let b = std.bytes.find_byte(d,left,d.len(),10)
+                if b-left >= 3 && std.bytes.eq(d[left..left+3],"•") { labels += 1 }
+                let sep = std.bytes.find_byte(d,left,b,9)
+                if sep-left >= 24 && b-sep <= 4 && !amount(d[sep+1..b]) { fragments += 1 }
+                if sep-left < 28 && b-sep > 24 && d[left] >= 48 && d[left] <= 57 { keyed += 1 }
+                left = b+1
+            }
+            if (labels+1 >= rows && numeric > 0) || (keyed >= 3 && keyed+3 >= rows) { tabular = true; column = false }
+            if fragments >= 2 && numeric < rows { tabular = false; column = false }
+        }
+        if mode == 1 && tabular && rows == 2 && width >= 8 {
+            // A wide two-line block of words with no numeric fields
+            // is commonly justified prose with a moving tab stop.
+            let count = 0u64
+            let a = p
+            while a < end && a < d.len() {
+                let b = std.bytes.find_byte(d,a,d.len(),10)
+                let c = a
+                while c < b {
+                    let e = std.bytes.find_byte(d,c,b,9)
+                    if amount(d[c..e]) { count += 1 }
+                    c = e+1
+                }
+                a = b+1
+            }
+            if count < 2 { tabular = false }
+        }
         let table = !column && rows >= 2 && (mode == 3 || (mode == 1 && tabular))
         if column {
             columns += 1
@@ -168,7 +250,8 @@ priv fn render_bands(d: [u8], mode: i32, json: bool, mut chunks: ChunkState, mut
         layout_guard(out.len()+md.len())?
         p = end
     }
-    let text = std.text.from_utf8_lossy(md).trim()
+    let rendered = if mode == 1 { reflow(md,chunks.words) } else { std.text.from_utf8_lossy(md) }
+    let text = rendered.trim()
     if json {
         out.push_str("],\"columnBlocks\":$columns,\"markdown\":")
         layout_guard(out.len()+std.json.str_encoded_len(text)+4)?

@@ -163,7 +163,7 @@ Run `npm pack` for the versioned Node/browser package. Install the local tarball
 
 ## Layout and quality
 
-The library defaults to `layout: 'raw'`. Choose `auto` in the API or CLI for page-level diagnostics, Markdown and table arrays. The studio starts in auto mode. These options are PDF-only.
+PDF Markdown defaults to automatic layout in JavaScript, the isolated worker, the CLI, Python and the studio. This can change spaces, line breaks and table formatting. To skip layout analysis, pass `{layout: 'raw'}`, `--layout raw` or Python’s `layout='raw'`. Page APIs and CLI JSON still default to raw. Choose `auto` explicitly for page-level diagnostics and table arrays. These layout options are PDF-only.
 
 ```js
 const report = engine.pdfPages(bytes, {layout:'auto', targetPages:'1-2'})
@@ -273,9 +273,13 @@ The engine uses linear memory and 32-bit pointers. All byte lengths are in bytes
 
 The PDF-only export `pdf_pages(inputPtr, inputLen, selectionPtr, selectionLen, outputPtr, capacity)` uses the same allocation and retry rules. Pass 0 for both selection arguments to include all pages. Otherwise pass a UTF-8 range string in its own buffer. The result is a JSON byte count, -2 on extraction failure or -3 for an invalid range. The Blood module handles page selection and JSON encoding.
 
+## Office layout
+
+The binary PowerPoint reader converts rectangular groups of touching text boxes to Markdown tables. It retains text in source order for irregular or overlapping groups. Empty boxes, merged headers and drawing-only tables may lack enough information for a grid. XLSX retains single-sheet titles unless they are the default Sheet1 or already appear at the start of the first cell. Multiple sheets keep separate headings.
+
 ## Build, test and deploy
 
-Use Blood 0.0.28, Clang and wasm-ld (tested with LLVM 19), plus Node 20+. Set BLOOD_CC and BLOOD_WASM_LD to versioned executable paths if needed. The first two steps below work with the checked-in binary.
+Use Blood 0.0.28, Clang and wasm-ld (tested with LLVM 19), plus Node 20+. Release builds use the Blood size optimization profile (`--opt s`) and full link-time optimization. Set BLOOD_CC and BLOOD_WASM_LD to versioned executable paths if needed. The first two steps below work with the checked-in binary.
 
 ```sh
 npm ci --ignore-scripts

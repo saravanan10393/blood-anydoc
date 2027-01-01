@@ -63,9 +63,10 @@ export function initSync(bytes) {
         : e.document_ordered(p,n,id,maxWords,Number(stripHeaders),orderId(rtl),q,size)))
     }),
     formatFromBytes: data => input(data,(p,n) => formats[e.detect(p,n)]),
-    toMarkdownBytes: (data,format,{includeNotes=false,includeWordExtras=false,layout="raw",rtl}={}) => input(data,(p,n) => {
+    toMarkdownBytes: (data,format,{includeNotes=false,includeWordExtras=false,layout,rtl}={}) => input(data,(p,n) => {
       let id = formats.indexOf(format)
-      const mode=layoutId(layout)
+      if(layout===undefined && id===0) id=e.detect(p,n)
+      const mode=layoutId(layout===undefined ? (id===10 ? 'auto' : 'raw') : layout)
       if(includeWordExtras){
         if(includeWordExtras!==true || includeNotes || mode || rtl!==undefined || (id || e.detect(p,n))!==3)
           throw TypeError('includeWordExtras requires DOCX Markdown')

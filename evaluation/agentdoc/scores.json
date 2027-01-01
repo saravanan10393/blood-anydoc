@@ -1,0 +1,597 @@
+{
+  "scores": {
+    "cjk-jp-stat-elderly.pdf": {
+      "auto": {
+        "document_score": 0.9866,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.9564,
+        "text_f1": 0.9902
+      },
+      "raw": {
+        "document_score": 0.7473,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9891
+      }
+    },
+    "cjk-tw-archives.pdf": {
+      "auto": {
+        "document_score": 0.9655,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.8636,
+        "text_f1": 0.9984
+      },
+      "raw": {
+        "document_score": 0.7496,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9984
+      }
+    },
+    "cjk-tw-dgbas-cpi.pdf": {
+      "auto": {
+        "document_score": 0.8794,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.5198,
+        "text_f1": 0.9979
+      },
+      "raw": {
+        "document_score": 0.7524,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0113,
+        "text_f1": 0.9983
+      }
+    },
+    "csv-census-popest-2023.csv": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      }
+    },
+    "csv-usgs-quakes-week.csv": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      }
+    },
+    "docx-hhs-market-research.doc": {
+      "raw": {
+        "document_score": 0.9958,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9833
+      }
+    },
+    "docx-hhs-market-research.docx": {
+      "raw": {
+        "document_score": 0.9994,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9974
+      }
+    },
+    "docx-hhs-market-research.odt": {
+      "raw": {
+        "document_score": 0.9998,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9994
+      }
+    },
+    "docx-hhs-market-research.rtf": {
+      "raw": {
+        "document_score": 0.9997,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9987
+      }
+    },
+    "docx-markitdown.doc": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 1.0
+      }
+    },
+    "docx-markitdown.docx": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 1.0
+      }
+    },
+    "docx-markitdown.odt": {
+      "raw": {
+        "document_score": 0.9953,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9811
+      }
+    },
+    "docx-markitdown.rtf": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 1.0
+      }
+    },
+    "docx-nsf-aaac-minutes.doc": {
+      "raw": {
+        "document_score": 0.9961,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9846
+      }
+    },
+    "docx-nsf-aaac-minutes.docx": {
+      "raw": {
+        "document_score": 0.9979,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9918
+      }
+    },
+    "docx-nsf-aaac-minutes.odt": {
+      "raw": {
+        "document_score": 0.9976,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9903
+      }
+    },
+    "docx-nsf-aaac-minutes.rtf": {
+      "raw": {
+        "document_score": 0.9954,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9816
+      }
+    },
+    "epub-gutenberg-jekyll.epub": {
+      "raw": {
+        "document_score": 0.9828,
+        "order": 1.0,
+        "sentences": 1.0,
+        "text_f1": 0.9484
+      }
+    },
+    "epub-gutenberg-relativity.epub": {
+      "raw": {
+        "document_score": 0.989,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9561
+      }
+    },
+    "epub-markitdown.epub": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0
+      }
+    },
+    "fed-h8.pdf": {
+      "auto": {
+        "document_score": 0.8963,
+        "order": 0.875,
+        "sentences": 1.0,
+        "table_cells_f1": 0.7372,
+        "text_f1": 0.9729
+      },
+      "raw": {
+        "document_score": 0.4519,
+        "order": 0.875,
+        "sentences": 0.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9327
+      }
+    },
+    "fin-bls-realer.pdf": {
+      "auto": {
+        "document_score": 0.9443,
+        "order": 1.0,
+        "sentences": 0.8333333333333334,
+        "table_cells_f1": 0.9677,
+        "text_f1": 0.9762
+      },
+      "raw": {
+        "document_score": 0.6169,
+        "order": 1.0,
+        "sentences": 0.5,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9678
+      }
+    },
+    "fin-census-income.pdf": {
+      "auto": {
+        "document_score": 0.9024,
+        "order": 0.9167,
+        "sentences": 1.0,
+        "table_cells_f1": 0.698,
+        "text_f1": 0.9949
+      },
+      "raw": {
+        "document_score": 0.7276,
+        "order": 0.9167,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9938
+      }
+    },
+    "form-1040es.pdf": {
+      "auto": {
+        "document_score": 0.9672,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.8861,
+        "text_f1": 0.9827
+      },
+      "raw": {
+        "document_score": 0.7456,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9825
+      }
+    },
+    "form-w4.pdf": {
+      "auto": {
+        "document_score": 0.9688,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.875,
+        "text_f1": 1.0
+      },
+      "raw": {
+        "document_score": 0.75,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 1.0
+      }
+    },
+    "invoice-borderless.pdf": {
+      "auto": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 1.0
+      },
+      "raw": {
+        "document_score": 0.75,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 1.0
+      }
+    },
+    "irs-w9.pdf": {
+      "auto": {
+        "document_score": 0.9404,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.7633,
+        "text_f1": 0.9984
+      },
+      "raw": {
+        "document_score": 0.7496,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9984
+      }
+    },
+    "paper-evsched.pdf": {
+      "auto": {
+        "document_score": 0.9776,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.9174,
+        "text_f1": 0.9929
+      },
+      "raw": {
+        "document_score": 0.7107,
+        "order": 1.0,
+        "sentences": 0.8571428571428571,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9858
+      }
+    },
+    "paper-rankone.pdf": {
+      "auto": {
+        "document_score": 0.9695,
+        "order": 1.0,
+        "sentences": 1.0,
+        "text_f1": 0.9086
+      },
+      "raw": {
+        "document_score": 0.8738,
+        "order": 1.0,
+        "sentences": 0.7142857142857143,
+        "text_f1": 0.907
+      }
+    },
+    "paper-ulam.pdf": {
+      "auto": {
+        "document_score": 0.9253,
+        "order": 1.0,
+        "sentences": 0.8571428571428571,
+        "table_cells_f1": 0.8636,
+        "text_f1": 0.9804
+      },
+      "raw": {
+        "document_score": 0.6368,
+        "order": 1.0,
+        "sentences": 0.5714285714285714,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9759
+      }
+    },
+    "report-crs-dod-approps.pdf": {
+      "auto": {
+        "document_score": 0.9047,
+        "order": 1.0,
+        "sentences": 0.8571428571428571,
+        "table_cells_f1": 0.7857,
+        "text_f1": 0.9761
+      },
+      "raw": {
+        "document_score": 0.564,
+        "order": 1.0,
+        "sentences": 0.2857142857142857,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9704
+      }
+    },
+    "report-plz.pdf": {
+      "auto": {
+        "document_score": 0.9926,
+        "order": 1.0,
+        "sentences": 1.0,
+        "text_f1": 0.9778
+      },
+      "raw": {
+        "document_score": 0.9904,
+        "order": 1.0,
+        "sentences": 1.0,
+        "text_f1": 0.9711
+      }
+    },
+    "scan-nasa-budget.pdf": {
+      "auto": {
+        "document_score": 0,
+        "no_text": true
+      },
+      "raw": {
+        "document_score": 0,
+        "no_text": true
+      }
+    },
+    "scan-nasa-notes.pdf": {
+      "auto": {
+        "document_score": 0,
+        "no_text": true
+      },
+      "raw": {
+        "document_score": 0,
+        "no_text": true
+      }
+    },
+    "scan-oklahoma-address.pdf": {
+      "auto": {
+        "document_score": 0,
+        "no_text": true
+      },
+      "raw": {
+        "document_score": 0,
+        "no_text": true
+      }
+    },
+    "sheet-ers-crop-insurance.ods": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0
+      }
+    },
+    "sheet-ers-crop-insurance.xls": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0
+      }
+    },
+    "sheet-ers-crop-insurance.xlsx": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0
+      }
+    },
+    "sheet-markitdown-xlsx.ods": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      }
+    },
+    "sheet-markitdown-xlsx.xls": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      }
+    },
+    "sheet-markitdown-xlsx.xlsx": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      }
+    },
+    "slides-epa-1bp.odp": {
+      "raw": {
+        "document_score": 0.9942,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.977
+      }
+    },
+    "slides-epa-1bp.ppt": {
+      "raw": {
+        "document_score": 0.9942,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.977
+      }
+    },
+    "slides-epa-1bp.pptx": {
+      "raw": {
+        "document_score": 0.9916,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9666
+      }
+    },
+    "slides-markitdown-pptx.odp": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 1.0
+      }
+    },
+    "slides-markitdown-pptx.ppt": {
+      "raw": {
+        "document_score": 1.0,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 1.0
+      }
+    },
+    "slides-markitdown-pptx.pptx": {
+      "raw": {
+        "document_score": 0.9901,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 1.0,
+        "text_f1": 0.9603
+      }
+    },
+    "slides-nasa-clarreo.pdf": {
+      "auto": {
+        "document_score": 0.8563,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.4545,
+        "text_f1": 0.9707
+      },
+      "raw": {
+        "document_score": 0.5998,
+        "order": 1.0,
+        "sentences": 0.42857142857142855,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9707
+      }
+    },
+    "slides-nist-pqc-update.pdf": {
+      "auto": {
+        "document_score": 0.9339,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.75,
+        "text_f1": 0.9858
+      },
+      "raw": {
+        "document_score": 0.7464,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9858
+      }
+    },
+    "twocol-bygpt5.pdf": {
+      "auto": {
+        "document_score": 0.8461,
+        "order": 0.8889,
+        "sentences": 0.5714285714285714,
+        "table_cells_f1": 0.9811,
+        "text_f1": 0.943
+      },
+      "raw": {
+        "document_score": 0.5944,
+        "order": 0.8889,
+        "sentences": 0.5714285714285714,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9173
+      }
+    },
+    "twocol-smile.pdf": {
+      "auto": {
+        "document_score": 0.8346,
+        "order": 0.7778,
+        "sentences": 1.0,
+        "table_cells_f1": 0.5926,
+        "text_f1": 0.9681
+      },
+      "raw": {
+        "document_score": 0.5812,
+        "order": 0.6667,
+        "sentences": 0.7142857142857143,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9438
+      }
+    },
+    "twocol-uscore.pdf": {
+      "auto": {
+        "document_score": 0.9721,
+        "order": 1.0,
+        "sentences": 1.0,
+        "table_cells_f1": 0.9375,
+        "text_f1": 0.9507
+      },
+      "raw": {
+        "document_score": 0.6355,
+        "order": 0.7778,
+        "sentences": 0.8333333333333334,
+        "table_cells_f1": 0.0,
+        "text_f1": 0.9307
+      }
+    }
+  },
+  "wasm": "cea204834b86e386b0fa4cbba95174c2050f42a846f71ca0fc4d48270b8953e0"
+}

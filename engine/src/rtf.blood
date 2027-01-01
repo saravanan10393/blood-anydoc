@@ -57,6 +57,8 @@ priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
     let skip = 0u64
     let level = 0u64
     let line = std.bytes.Bytes.new()
+    let grid = WordGrid {}
+    let in_table = false
     let bold = false
     let italic = false
     while i < data.len() {
@@ -113,17 +115,28 @@ priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
                     state.hide = true
                     continue
                 }
-                if word == "par" || word == "row" {
+                if word == "intbl" { in_table = on; continue }
+                if word == "par" && in_table { line.push_byte(10); continue }
+                if word == "par" || word == "row" || word == "cell" {
                     if italic { line.push_str("*") }
                     if bold { line.push_str("**") }
                     italic = false
                     bold = false
-                    paragraph(mut out,std.text.from_utf8_lossy(line),level,false)
+                    if word == "cell" {
+                        word_cell(mut grid,line,mut out)
+                    } else {
+                        word_row(mut grid,mut out)
+                        in_table = false
+                        if line.len() > 0 {
+                            grid.continuing = false
+                            paragraph(mut out,std.text.from_utf8_lossy(line),level,false)
+                        }
+                    }
                     line.clear()
                     continue
                 }
                 if word == "outlinelevel" { level = n+1; continue }
-                if word == "pard" { level = 0; continue }
+                if word == "pard" { level = 0; in_table = false; continue }
                 if word == "plain" { state.bold = false; state.italic = false; continue }
                 if word == "b" { state.bold = on; continue }
                 if word == "i" { state.italic = on; continue }
@@ -133,7 +146,7 @@ priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
                     cp = if neg { (65536-n%65536).to_u32() } else { (n%65536).to_u32() }
                     skip = state.skip
                     unicode_escape = true
-                } else if word == "tab" || word == "cell" { cp = 32 }
+                } else if word == "tab" { cp = 32 }
                 else if word == "line" { cp = 10 }
                 else if word == "emdash" { cp = 8212 }
                 else if word == "endash" { cp = 8211 }
@@ -153,6 +166,7 @@ priv fn read_rtf(data: [u8], mut out: std.bytes.Bytes) -> bool {
     }
     if italic { line.push_str("*") }
     if bold { line.push_str("**") }
+    word_row(mut grid,mut out)
     paragraph(mut out,std.text.from_utf8_lossy(line),level,false)
     true
 }

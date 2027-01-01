@@ -6,7 +6,9 @@ Release candidate for a document-to-Markdown port of [Firecrawl AnyDoc](https://
 
 **Partial compatibility.** Use on trusted test files and compare the output to the original before relying on it. Returning text does not establish fidelity. The structured API includes retrieval chunks, PDF geometry, JPEG references and a Python binding. OCR and encrypted PDF support are excluded. This is an independent port.
 
-See the [current production assessment](evaluation/release/README.md) before deploying. On 15,032 PDFs with OCR disabled, Blood returned zero parser errors and 271 empty results. Token recall was 98.04% against 98.60% for LiteParse. Blood recovered 88.71% of adjacent-cell pairs on ICDAR, 371 of 377 manually transcribed Urdu tokens and 46 of 50 complete passages. Blood recovered all 26 passages in the expanded reading-order check. Historical RTL extractor agreement was 73.61%. Production accuracy targets remain open. The [developer guide](DEVELOPERS.md#layout-and-quality) covers table and column modes, glyph confidence, chart data, speaker notes, worker deadlines and memory limits.
+See the [current production assessment](evaluation/release/README.md) before deploying. On 15,032 PDFs with OCR disabled, Blood returned zero parser errors and 271 empty results. Token recall was 98.84% against 98.60% for LiteParse. Blood recovered 90.55% of adjacent-cell pairs on ICDAR, 375 of 377 manually transcribed Urdu tokens and 48 of 50 complete passages. Blood recovered all 26 passages in the expanded reading-order check. Historical RTL extractor agreement was 73.61%. Production accuracy targets remain open. The [developer guide](DEVELOPERS.md#layout-and-quality) covers table and column modes, glyph confidence, chart data, speaker notes, worker deadlines and memory limits.
+
+PDF Markdown now uses automatic layout by default. Pass `layout: "raw"` to preserve the previous extraction mode. See the [52-document comparison](evaluation/agentdoc/README.md) for quality and timing results.
 
 ## Structured extraction
 
@@ -44,7 +46,24 @@ The parser now joins adjacent text on a shared baseline across font changes. See
 
 These behaviors have [regression tests](tests/test.mjs). They do not imply better fidelity across formats.
 
-## Performance snapshot
+## PDF quality and Wasm speed
+
+[![Markkit, AnyDoc and Blood AnyDoc compared across 13 formats. Blood scored 0.8115 on 23 PDFs and averaged 38.9 microseconds on the 23 shared timing fixtures.](evaluation/agentdoc/benchmark.png)](evaluation/agentdoc/benchmark.png)
+
+The two panels use different files. The PDF quality score includes three scans that scored zero with OCR disabled. The speed headline uses the geometric mean across the 23 of 57 fixtures that all three published Wasm builds processed. The PDF speed row covers one text file.
+
+On a separate replay of **20 digital PDFs**, Blood averaged 0.9332 for document quality and Markkit averaged 0.9255. Markkit scored higher on 10 files, Blood on nine, and one tied. These examples informed development.
+
+| Median time per digital PDF | [Previous release candidate](https://github.com/saravanan10393/blood-anydoc/tree/b892b1d) | Current candidate |
+| --- | ---: | ---: |
+| Raw extraction | 5.968 ms | 5.501 ms |
+| Automatic layout | 9.240 ms | 7.989 ms |
+
+The default changed from raw to automatic Markdown. The new default took **33.9% longer** than b892b1d raw on this replay. Comparing the same modes, automatic layout took 13.5% less time and raw extraction took 7.8% less. Use `layout: "raw"` for the previous behavior.
+
+[Results and methodology](evaluation/agentdoc/README.md) · [Per-file scores](evaluation/agentdoc/paired.csv) · [Raw timings](evaluation/agentdoc/timings.csv) · [Production targets](evaluation/release/README.md)
+
+### Historical benchmarks
 
 [Blood 0.0.28 compiler comparison](evaluation/compiler/README.md) covers 15,032 PDFs, Wasm size, memory, RTL and table accuracy. The 0.0.27 and 0.0.28 builds are byte-identical.
 

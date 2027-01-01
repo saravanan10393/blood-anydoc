@@ -431,3 +431,100 @@ assert.equal(pdfPages(joinedUrdu,{rtl:'preserve'}).pages[0].text,'؟رھگےکن
 const groupedAmounts=readTables('North\n14,900 1,350 0 16,250\nSouth\n1,800 2,700 0 4,500\nEast\n2,225 1,499 0 3,724')
 assert.deepEqual(groupedAmounts[0][1],['South','1,800','2,700','0','4,500'])
 console.log('Alternate glyphs, displaced marks, bidirectional headings and packed values passed.')
+
+// A partial ToUnicode map wins on conflicts but leaves other Differences usable.
+assert.equal(mapped('414243','1 beginbfchar <41> <03A9> endbfchar',
+  '/Subtype /Type1 /Encoding << /Differences [65 /A /B /fi] >>'),'ΩBfi')
+const sparseGrid=[['Key','Q1','Q2','Q3'],['A','1','','2'],['B','','3','4'],['C','5','6','']]
+const sparse=sample(sparseGrid.flatMap((row,i)=>row.map((text,j)=>text?
+  'q 1 0 0 1 '+(20+j*80)+' '+(700-i*18)+' cm BT /F1 10 Tf 0 0 Td ('+text+') Tj ET Q':'')).join('\n'))
+assert.deepEqual(pdfPages(sparse,{layout:'auto'}).pages[0].tables,[sparseGrid])
+assert.equal(toMarkdownBytes(sparse),toMarkdownBytes(sparse,'pdf',{layout:'auto'}))
+assert.equal(pdfPages(sparse).pages[0].text,toMarkdownBytes(sparse,'pdf',{layout:'raw'}).trim())
+const brokenWord=sample('BT /F1 10 Tf 20 700 Td (a layout lay-) Tj 0 -14 Td (out revisited) Tj ET')
+assert.match(toMarkdownBytes(brokenWord),/layout layout revisited/)
+
+const textLines=lines=>sample('BT /F1 10 Tf 25 710 Td '+lines.map(s=>'('+s+') Tj').join(' 0 -15 Td ')+' ET')
+const financial=textLines(['First....$1 $2 $3','Second....$4 $5 $6','Third....$7 $8 $9'])
+assert.deepEqual(pdfPages(financial,{layout:'auto'}).pages[0].tables,
+  [[['First','$1','$2','$3'],['Second','$4','$5','$6'],['Third','$7','$8','$9']]])
+assert.match(toMarkdownBytes(financial,'pdf',{layout:'raw'}),/First\.\.\.\./)
+const thousands=textLines(['Apples','Pears','Dates'].map(label=>label+'\\t15 400\\t12 300\\t11 200'))
+assert.deepEqual(pdfPages(thousands,{layout:'auto'}).pages[0].tables[0][0],['Apples','15 400','12 300','11 200'])
+const splitWords=textLines(['inter-','national international','Funding and F unding','MT evaluation and MTevaluation'])
+assert.match(toMarkdownBytes(splitWords),/Funding and Funding/)
+assert.match(toMarkdownBytes(splitWords),/MT evaluation/)
+assert.match(toMarkdownBytes(textLines(['a temperature of -24 degrees'])),/of -24 degrees/)
+const caps=textLines(['T','able of contents','where E','B','represents an entity','3.','T','reasury'])
+assert.match(toMarkdownBytes(caps),/^Table of contents/)
+assert.match(toMarkdownBytes(caps),/B\nrepresents/)
+assert.match(toMarkdownBytes(caps),/Treasury/)
+assert.doesNotMatch(toMarkdownBytes(textLines(['separate words','A','product'])) ,/Aproduct/)
+const headers=sample([
+  [140,700,'First'],[140,688,'year'],[240,700,'Second'],[240,688,'year'],[340,700,'Last'],[340,688,'year'],
+  [20,674,'Alpha\\t1\\t2\\t3'],[20,660,'Beta\\t4\\t5\\t6'],[20,646,'Gamma\\t7\\t8\\t9']
+].map(([x,y,t])=>'BT /F1 10 Tf '+x+' '+y+' Td ('+t+') Tj ET').join('\n'))
+assert.deepEqual(pdfPages(headers,{layout:'auto'}).pages[0].tables[0][0],['','First year','Second year','Last year'])
+const compounds=textLines(['Online instructions','On line 4','Enter on line 7','Read each line'])
+assert.match(toMarkdownBytes(compounds),/On line 4/)
+assert.match(toMarkdownBytes(textLines(['off schedule','number of f entries','use of f'])),/of f entries/)
+
+// Two-column summaries can alternate wrapped labels and numeric lines.
+const summaryRows='Category\tCount\nNorth\nDistrict\n100\nSouth\n200\nWest\n50\nTotal\t350'
+assert.deepEqual(readTables(summaryRows),[[['Category','Count'],['North District','100'],
+  ['South','200'],['West','50'],['Total','350']]])
+assert.deepEqual(readTables(summaryRows.split('\nTotal')[0]),[])
+// Isolated letters at their standard advances, followed by a real space.
+const pairFont='<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>'
+const isolatedLetters=(gap,scale=100)=>sample(['o','f','a'].map((c,i)=>
+  'BT /F1 10 Tf '+scale+' Tz 1 0 0 1 '+[20,20+gap,34][i]+' 650 Tm ('+c+') Tj ET').join('\n'),pairFont)
+assert.equal(pdfPages(isolatedLetters(5)).pages[0].text,'of a')
+assert.equal(pdfPages(isolatedLetters(8)).pages[0].text,'o f a')
+assert.equal(pdfPages(isolatedLetters(5,130)).pages[0].text,'o f a')
+
+// Resource names are local to a dictionary. The same /F1 name denotes
+// two encodings before, inside and after a nested form.
+const innerText='BT /F1 12 Tf 30 600 Td <80> Tj ET'
+const scopedFonts=sample('BT /F1 12 Tf 30 700 Td <80> Tj ET q /Example Do Q BT /F1 12 Tf 30 500 Td <80> Tj ET',mac,[
+  '<< /Type /XObject /Subtype /Form /BBox [0 0 500 700] /Resources << /Font << /F1 7 0 R >> >> /Length '+innerText.length+' >>\nstream\n'+innerText+'\nendstream',
+  pairFont
+],false,'',true)
+assert.equal(pdfPages(scopedFonts).pages[0].text.replace(/\s/g,''),'Ä€Ä')
+
+// Damaged, visually ordered Urdu can lose the spaces in place names.
+// Use a different CLDR entry from the human-reviewed documents.
+const cityVisual = [...'کوسٹاریکا'].reverse().join('')
+const placePage = unicodePage('�\n'+cityVisual+' ﺎﺒﺣﺮﻣ')
+assert.match(pdfPages(placePage,{rtl:'auto'}).pages[0].text,/کوسٹا ریکا/)
+assert.ok(pdfPages(placePage,{rtl:'preserve'}).pages[0].text.includes(cityVisual))
+assert.ok(!pdfPages(unicodePage(cityVisual+' ﺎﺒﺣﺮﻣ'),{rtl:'auto'}).pages[0].text.includes('کوسٹا ریکا'))
+const ecText=sample('BT /F1 11 Tf <6F1E6365> Tj ET',
+  '<< /Subtype /TrueType /BaseFont /ABCDEF+Dcr10 /FontDescriptor 6 0 R >>',['<< /Flags 4 >>'])
+assert.equal(pdfPages(ecText).pages[0].text,'office')
+const raised=(dy)=>sample('BT /F1 10 Tf 1 0 0 1 25 650 Tm (x) Tj /F1 7 Tf 5 '+dy+' Td (2) Tj ET')
+assert.equal(pdfPages(raised(3)).pages[0].text,'x2')
+assert.equal(pdfPages(raised(-12)).pages[0].text,'x\n2')
+const ranges='10-14 12,000 31.5\n15-19 15,000 45.5\n20-24 16,000 51.0'
+assert.deepEqual(readTables(ranges)[0][1],['15-19','15,000','45.5'])
+assert.deepEqual(readTables(ranges.split('\n').slice(0,2).join('\n')),[])
+const categories='Size\tType\tArea\nPears\tSmall\tGreen\tEast\nApples\tLarge\tRed\tNorth\nPlums\tSmall\tPurple\nLimes\tTiny\tGreen\tSouth'
+assert.deepEqual(readTables(categories)[0][0],['','Size','Type','Area'])
+assert.deepEqual(readTables(categories)[0][3],['Plums','Small','Purple',''])
+const rankings='A\t19\tD\t18\nB\t16\tE\t17\nC\t15\tF\t13\nG\t11 H\t9'
+assert.deepEqual(readTables(rankings)[0][3],['G','11','H','9'])
+// A tabbed top line spans two columns. Its wrapped last word anchors
+// the right edge, leaving room for missing values in either column.
+const splitYears=sample([
+  [140,700,'First'],[140,688,'year'],[240,700,'Second'],[240,688,'year'],
+  [340,700,'Total\\tLast'],[440,688,'year'],
+  [20,674,'Alpha'],[140,674,'1'],[340,674,'3'],[440,674,'4'],
+  [20,660,'Beta'],[240,660,'6'],[440,660,'8'],
+  [20,646,'Gamma'],[140,646,'9'],[240,646,'10'],[440,646,'12'],
+  [20,632,'Delta'],[240,632,'14'],[340,632,'15'],[440,632,'16']
+].map(([x,y,t])=>'BT /F1 10 Tf '+x+' '+y+' Td ('+t+') Tj ET').join('\n'))
+assert.deepEqual(pdfPages(splitYears,{layout:'auto'}).pages[0].tables[0],[
+  ['','First year','Second year','Total','Last year'],
+  ['Alpha','1','','3','4'],['Beta','','6','','8'],
+  ['Gamma','9','10','','12'],['Delta','','14','15','16']
+])
+console.log('Urdu spacing, Cork encoding, script positions, intervals, categories and sparse headers passed.')

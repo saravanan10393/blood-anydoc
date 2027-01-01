@@ -1,0 +1,95 @@
+namespace anydoc
+
+// A run can cover several columns separated by tabs. For wrapped
+// headings, use the returning baseline to determine the next column.
+// Interpolate a tabbed heading only if its last field continues on
+// the lower baseline, providing an independent right-hand anchor.
+priv fn split_headings(runs: [pdf.Run], rows: [GridRow], i: u64, mut out: std.bytes.Bytes) -> u64 {
+    let first = runs[rows[i].begin]
+    let headings = std.bytes.Bytes.new()
+    let anchors = [0.0f64;32]
+    let j = i
+    let width = 0u64
+    let compound = false
+    let base = runs[rows[i+1].begin].y
+    while j+1 < rows.len() && width < 24 {
+        let h = rows[j]
+        let l = rows[j+1]
+        if h.end != h.begin+1 || l.end != l.begin+1 { break }
+        let upper = runs[h.begin]
+        let lower = runs[l.begin]
+        if distance(first.y,upper.y) > 2.0 || distance(base,lower.y) > 2.0 { break }
+        if upper.text.len() > 120 || lower.text.len() > 80 ||
+           upper.text.contains("\n") || lower.text.contains("\n") || lower.text.contains("\t") { return i }
+        let n = 1u64
+        for k in 0..upper.text.len() { if upper.text.byte(k) == 9 { n += 1 } }
+        if width+n > 32 { return i }
+        if n == 1 {
+            if distance(upper.x,lower.x) > 28.0 { return i }
+            anchors[width] = lower.x
+        } else {
+            let stride = (lower.x-upper.x)/(n-1).to_f64()
+            if stride < 18.0 || stride > 160.0 { return i }
+            for k in 0..n { anchors[width+k] = upper.x+stride*k.to_f64() }
+            compound = true
+        }
+        if width > 0 && anchors[width]-anchors[width-1] < 18.0 { return i }
+        headings.push_byte(9)
+        headings.push_str(upper.text)
+        headings.push_byte(32)
+        headings.push_str(lower.text)
+        width += n
+        j += 2
+    }
+    if !compound || j-i < 6 || j+4 > rows.len() { return i }
+    let body = j
+    let stub = runs[rows[j].begin].x
+    if stub+24.0 >= anchors[0] { return i }
+    let aligned = 0u64
+    let sparse = 0u64
+    while j < rows.len() && j-body < 256 {
+        let row = rows[j]
+        let start = runs[row.begin]
+        if distance(start.x,stub) > 4.0 || row.end-row.begin > width+1 ||
+           start.y >= base || base-start.y > 36.0 { break }
+        let mark = headings.len()
+        headings.push_byte(10)
+        let fields = 0u64
+        let values = 0u64
+        let ok = true
+        for k in row.begin..row.end {
+            let r = runs[k]
+            if r.text.len() > 256 || r.text.contains("\n") { ok = false; break }
+            let col = 0u64
+            if k > row.begin {
+                col = 1
+                for q in 1..width {
+                    if distance(r.x,anchors[q]) < distance(r.x,anchors[col-1]) { col = q+1 }
+                }
+                if col < fields || distance(r.x,anchors[col-1]) > 30.0 { ok = false; break }
+                while fields < col { headings.push_byte(9); fields += 1 }
+            }
+            let d = std.bytes.of_str(r.text)
+            let a = 0u64
+            while a < d.len() {
+                let b = std.bytes.find_byte(d,a,d.len(),9)
+                if fields > width || b == a || (fields > 0 && !amount(d[a..b])) { ok = false; break }
+                if fields > 0 { headings.push_byte(9); values += 1 }
+                headings.push_bytes(d[a..b])
+                fields += 1
+                a = b+1
+            }
+            if !ok { break }
+        }
+        if !ok || values < 2 { headings.resize(mark,0); break }
+        if fields == width+1 { aligned += 1 }
+        if values < width { sparse += 1 }
+        while fields <= width { headings.push_byte(9); fields += 1 }
+        base = start.y
+        j += 1
+    }
+    if j-body < 4 || aligned < 3 || sparse < 2 { return i }
+    out.push_bytes(headings)
+    out.push_byte(10)
+    j
+}
